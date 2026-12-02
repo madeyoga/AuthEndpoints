@@ -150,11 +150,12 @@ internal static class OAuthRegistrationEndpoint
                     ? null
                     : descriptor.PostLogoutRedirectUris.Select(uri => uri.OriginalString).ToArray(),
             },
+            OAuthJsonContext.Default.RegisterClientResponse,
             statusCode: StatusCodes.Status201Created);
     }
 
     private static IResult Error(string error, string description)
-        => Results.Json(new OAuthProtocolError(error, description), statusCode: StatusCodes.Status400BadRequest);
+        => Results.Json(new OAuthProtocolError(error, description), OAuthJsonContext.Default.OAuthProtocolError, statusCode: StatusCodes.Status400BadRequest);
 }
 
 /// <summary>Fixed window per client IP address for anonymous registration.</summary>

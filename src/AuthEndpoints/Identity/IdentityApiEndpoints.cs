@@ -413,9 +413,10 @@ internal static class IdentityApiEndpoints<TUser>
     }
 
     public static async Task<Results<Ok<TwoFactorStatusResponse>, UnauthorizedHttpResult>> TwoFactorStatus(
-        UserManager<TUser> userManager,
-        ClaimsPrincipal user)
+        ClaimsPrincipal user,
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var currentUser = await userManager.GetUserAsync(user);
         if (currentUser is null)
         {

@@ -200,10 +200,11 @@ internal static class IdentityEndpointRoutes
         where TUser : class, new()
     {
         var manage = endpoints.MapGroup("/manage").RequireAuthEndpointsUser();
+        // UserManager<TUser> is resolved in the body, so the request delegate generator can compile the endpoint.
         manage.MapGet("/authMethods", (
                 ClaimsPrincipal principal,
-                UserManager<TUser> userManager,
-                IServiceProvider services) => ReAuthEndpoints<TUser>.AuthMethods(principal, userManager, services))
+                IServiceProvider services) =>
+                    ReAuthEndpoints<TUser>.AuthMethods(principal, services.GetRequiredService<UserManager<TUser>>(), services))
             .WithSummary("List available step-up / reauthentication methods for the current user.")
             .Track(endpoints, mapMethod);
     }

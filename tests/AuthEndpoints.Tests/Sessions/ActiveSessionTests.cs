@@ -442,7 +442,6 @@ public class ActiveSessionTests
 
         var result = await ActiveSessionEndpoints<TestAppUser>.RevokeOthers(
             context,
-            users,
             scope.ServiceProvider.GetRequiredService<ActiveSessionService>());
 
         Assert.IsType<Conflict>(result.Result);

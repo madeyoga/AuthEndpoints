@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,13 +31,7 @@ public static class AuthEndpointsIdentityServiceCollectionExtensions
                 services.Configure(configure);
             }
 
-            var roleType = services
-                .Select(descriptor => descriptor.ServiceType)
-                .FirstOrDefault(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(RoleManager<>))
-                ?.GetGenericArguments()[0];
-            return roleType is null
-                ? new IdentityBuilder(typeof(TUser), services)
-                : new IdentityBuilder(typeof(TUser), roleType, services);
+            return ExistingBuilder(typeof(TUser), services);
         }
 
         services.AddSingleton<AuthEndpointsIdentityMarker<TUser>>();
@@ -52,6 +47,23 @@ public static class AuthEndpointsIdentityServiceCollectionExtensions
         identityBuilder.AddDefaultTokenProviders();
         services.AddAuthEndpointsAuthorizationAndAntiforgery();
         return identityBuilder;
+    }
+
+    // A repeated call returns a builder for what is already registered, with the role type of the RoleManager<TRole>
+    // there, if any.
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2062",
+        Justification = "The role type comes from a RoleManager<TRole> registration made through IdentityBuilder.AddRoles<TRole>, which keeps TRole's public constructors.")]
+    private static IdentityBuilder ExistingBuilder(Type userType, IServiceCollection services)
+    {
+        var roleType = services
+            .Select(descriptor => descriptor.ServiceType)
+            .FirstOrDefault(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(RoleManager<>))
+            ?.GetGenericArguments()[0];
+        return roleType is null
+            ? new IdentityBuilder(userType, services)
+            : new IdentityBuilder(userType, roleType, services);
     }
 }
 

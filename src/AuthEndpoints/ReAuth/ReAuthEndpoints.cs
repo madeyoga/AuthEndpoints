@@ -63,12 +63,15 @@ internal static class ReAuthEndpoints<TUser>
         CancellationToken cancellationToken)
         => EmailCodeReAuthEndpoints<TUser>.Send(context, cancellationToken);
 
+    // Keep a parameter besides HttpContext: a method taking only HttpContext binds to MapPost(string, RequestDelegate),
+    // which ignores the returned result.
     public static async Task<Results<ContentHttpResult, UnauthorizedHttpResult, NotFound>> PasskeyOptions(
-        HttpContext context,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        ClaimsPrincipal principal,
+        HttpContext context)
     {
-        var user = await userManager.GetUserAsync(context.User);
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
+        var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
             return TypedResults.Unauthorized();
@@ -80,10 +83,10 @@ internal static class ReAuthEndpoints<TUser>
 
     public static async Task<Results<Ok<ConfirmIdentityResponse>, UnauthorizedHttpResult, BadRequest<string>, ProblemHttpResult>> ConfirmIdentity(
         [FromBody] ConfirmIdentityRequest request,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager,
         HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var tokenService = context.RequestServices.GetRequiredService<ReAuthTokenService>();
         var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
         var reAuthOptions = context.RequestServices.GetRequiredService<IOptions<AuthEndpointsReAuthOptions>>().Value;

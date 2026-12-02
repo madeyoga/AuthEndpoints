@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.OpenIddict;
 
@@ -24,13 +25,13 @@ internal static class OAuthAuthorizeEndpoint<TKey>
 
     public static async Task<IResult> HandleAsync(
         HttpContext http,
-        IOAuthRequestStore<TKey> requests,
         IOpenIddictApplicationManager applications,
         IOAuthDeveloperAppGate developerApps,
         IOptions<OAuthServerOptions> options,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
+        var requests = http.RequestServices.GetRequiredService<IOAuthRequestStore<TKey>>();
         var request = http.GetOpenIddictServerRequest();
         if (request is null || string.IsNullOrEmpty(request.ClientId) || string.IsNullOrEmpty(request.RedirectUri))
         {

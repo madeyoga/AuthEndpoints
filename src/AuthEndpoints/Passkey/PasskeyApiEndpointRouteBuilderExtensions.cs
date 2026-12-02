@@ -323,17 +323,15 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
                 [FromQuery] bool? useCookies,
                 [FromQuery] bool? useSessionCookies,
                 HttpContext httpContext,
-                UserManager<TUser> userManager,
-                IUserStore<TUser> userStore,
-                SignInManager<TUser> signInManager,
                 CancellationToken cancellationToken) => PasskeyEndpoints<TUser>.Register(
                     request,
                     useCookies,
                     useSessionCookies,
                     httpContext,
-                    userManager,
-                    userStore,
-                    signInManager,
+                    // Resolved here rather than bound, so the request delegate generator can compile the endpoint.
+                    httpContext.RequestServices.GetRequiredService<UserManager<TUser>>(),
+                    httpContext.RequestServices.GetRequiredService<IUserStore<TUser>>(),
+                    httpContext.RequestServices.GetRequiredService<SignInManager<TUser>>(),
                     confirmEmailEndpointName,
                     cancellationToken))
                 .WithSummary("Create a passwordless account and store the attested passkey.")

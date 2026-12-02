@@ -9,6 +9,13 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- CS1591: ship the XML file for IntelliSense without requiring a comment on every public member. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Native AOT (#409): turns on IsTrimmable and the trim, AOT and single-file analyzers. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!--
+      Generate the minimal API request delegates at compile time, so Map* needs no reflection. A Native AOT app
+      turns this on for its own code only; a library has to turn it on itself.
+    -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
 
 </Project>

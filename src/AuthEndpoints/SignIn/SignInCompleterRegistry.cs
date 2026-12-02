@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.SignIn;
@@ -66,7 +67,10 @@ internal static class SignInCompleterRegistry
             && (registration.UserType is null || registration.UserType == typeof(TUser));
     }
 
-    private static void TryAddOpenGeneric(IServiceCollection services, Type implementationType, string name)
+    private static void TryAddOpenGeneric(
+        IServiceCollection services,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
+        string name)
     {
         var serviceType = typeof(ISignInCompleter<>);
         if (!services.Any(descriptor => descriptor.ServiceType == serviceType && Equals(descriptor.ServiceKey, name)))

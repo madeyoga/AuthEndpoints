@@ -3,6 +3,8 @@ using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -12,10 +14,20 @@ using OpenIddict.EntityFrameworkCore.Models;
 
 namespace AuthEndpoints.OpenIddict;
 
-internal static class OAuthJson
+internal static partial class OAuthJson
 {
     /// <summary>How OpenIddict's EF Core store writes property values: non-ASCII characters are not escaped.</summary>
-    public static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    public static readonly JsonTypeInfo<string> RelaxedString = (JsonTypeInfo<string>)new JsonSerializerOptions
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        TypeInfoResolver = Context.Default,
+    }.GetTypeInfo(typeof(string));
+
+    // Source-generated, so reading the stored JSON needs no reflection (Native AOT). Default options, as before.
+    [JsonSerializable(typeof(string))]
+    [JsonSerializable(typeof(string[]))]
+    [JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+    internal sealed partial class Context : JsonSerializerContext;
 }
 
 /// <summary>Checks that the context maps the OAuth server tables.</summary>
@@ -218,8 +230,8 @@ internal sealed class EntityFrameworkOAuthServerQueries<TContext>(TContext db) :
         ArgumentException.ThrowIfNullOrEmpty(userId);
         var utc = now.UtcDateTime;
         // The database narrows by subject or by the stored user id's text; the caller then checks the user exactly.
-        var relaxed = JsonSerializer.Serialize(userId, OAuthJson.Relaxed);
-        var strict = JsonSerializer.Serialize(userId);
+        var relaxed = JsonSerializer.Serialize(userId, OAuthJson.RelaxedString);
+        var strict = JsonSerializer.Serialize(userId, OAuthJson.Context.Default.String);
         const string valid = OpenIddictConstants.Statuses.Valid;
         const string permanent = OpenIddictConstants.AuthorizationTypes.Permanent;
         var rows = await QueryAsync(
@@ -264,7 +276,7 @@ internal sealed class EntityFrameworkOAuthServerQueries<TContext>(TContext db) :
 
         var stored = await db.Set<OpenIddictEntityFrameworkCoreApplication>().AsNoTracking()
             .Where(application => clientIds.Contains(application.ClientId!))
-            .Select(application => new { application.ClientId, application.RedirectUris, application.PostLogoutRedirectUris })
+            .Select(application => new RedirectRow(application.ClientId, application.RedirectUris, application.PostLogoutRedirectUris))
             .ToListAsync(cancellationToken);
         return stored.ToDictionary(
             application => application.ClientId!,
@@ -281,17 +293,15 @@ internal sealed class EntityFrameworkOAuthServerQueries<TContext>(TContext db) :
         var rows = await db.Set<OpenIddictEntityFrameworkCoreAuthorization>()
             .AsNoTracking()
             .Where(filter)
-            .Select(authorization => new
-            {
+            .Select(authorization => new GrantRow(
                 authorization.Id,
                 authorization.Subject,
                 authorization.Scopes,
                 authorization.Properties,
                 authorization.CreationDate,
-                ClientId = authorization.Application == null ? null : authorization.Application.ClientId,
-                ClientName = authorization.Application == null ? null : authorization.Application.DisplayName,
-                Settings = authorization.Application == null ? null : authorization.Application.Settings,
-            })
+                authorization.Application == null ? null : authorization.Application.ClientId,
+                authorization.Application == null ? null : authorization.Application.DisplayName,
+                authorization.Application == null ? null : authorization.Application.Settings))
             .ToListAsync(cancellationToken);
         return rows.Select(row => OAuthAuthorizationRecord.FromStore(
                 row.Id,
@@ -314,7 +324,7 @@ internal sealed class EntityFrameworkOAuthServerQueries<TContext>(TContext db) :
 
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json) ?? [];
+            return JsonSerializer.Deserialize(json, OAuthJson.Context.Default.DictionaryStringJsonElement) ?? [];
         }
         catch (JsonException)
         {
@@ -336,7 +346,7 @@ internal sealed class EntityFrameworkOAuthServerQueries<TContext>(TContext db) :
 
         try
         {
-            return JsonSerializer.Deserialize<string[]>(json) ?? [];
+            return JsonSerializer.Deserialize(json, OAuthJson.Context.Default.StringArray) ?? [];
         }
         catch (JsonException)
         {
@@ -349,6 +359,20 @@ internal sealed class EntityFrameworkOAuthServerQueries<TContext>(TContext db) :
 /// Defers events while the server's <c>DbContext</c> has a transaction open, through the <see cref="OAuthEventTransactions"/>
 /// interceptor on that context.
 /// </summary>
+// Projections are records built through their constructors, not anonymous types: the expression tree for an anonymous
+// type maps its members with Expression.New(…, MemberInfo[]), which trimming and Native AOT cannot check.
+internal sealed record GrantRow(
+    string? Id,
+    string? Subject,
+    string? Scopes,
+    string? Properties,
+    DateTime? CreationDate,
+    string? ClientId,
+    string? ClientName,
+    string? Settings);
+
+internal sealed record RedirectRow(string? ClientId, string? RedirectUris, string? PostLogoutRedirectUris);
+
 internal sealed class EntityFrameworkOAuthServerEventTransactions<TContext>(TContext db, OAuthEventTransactions transactions)
     : IOAuthServerEventTransactions
     where TContext : DbContext

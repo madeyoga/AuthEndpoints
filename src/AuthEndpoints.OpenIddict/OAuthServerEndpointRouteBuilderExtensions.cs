@@ -201,7 +201,8 @@ public static class OAuthServerEndpointRouteBuilderExtensions
             [issuer],
             ["header"],
             document.Scopes,
-            document.ResourceName));
+            document.ResourceName),
+            OAuthJsonContext.Default.ProtectedResourceMetadata);
 }
 
 /// <summary>Remembers the user key type so mapping does not need it again.</summary>
