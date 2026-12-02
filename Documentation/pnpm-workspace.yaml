@@ -70,7 +70,7 @@ overrides:
   launch-editor: 2.14.2
   launch-editor@<=2.14.1: ^2.14.2
   'nanoid@3': 3.3.19
-  node-forge: 1.4.2
+  node-forge: 1.4.4
   nuxt@<4.6.0: ^4.6.0
   nuxt@>=3.13.0 <4.6.2: ^4.6.2
   nuxt@>=4.0.0 <4.6.2: ^4.6.2
@@ -86,7 +86,8 @@ overrides:
   socket.io-parser: 4.2.7
   source-map-js@>=1.0.0 <1.2.2: ^1.2.2
   svgo: 4.1.0
-  tar: 7.5.22
+  tar@>=7 <8: ^8.0.0
+  terser@>=5 <5.51.3: ^5.51.3
   vite: 8.3.5
   vite-node>vite: 8.3.5
   vite@>=8.0.0 <=8.1.5: ^8.1.6
