@@ -9,5 +9,8 @@
     {
         public static Microsoft.EntityFrameworkCore.ModelBuilder UseAuthEndpointsOpenIddict<TUser>(this Microsoft.EntityFrameworkCore.ModelBuilder builder, bool userForeignKey = true)
             where TUser :  class { }
+        public static Microsoft.EntityFrameworkCore.ModelBuilder UseAuthEndpointsOpenIddict<TUser, TKey>(this Microsoft.EntityFrameworkCore.ModelBuilder builder, bool userForeignKey = true)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>
+            where TKey : System.IEquatable<TKey> { }
     }
 }

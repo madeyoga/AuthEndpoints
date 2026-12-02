@@ -64,7 +64,7 @@ builder.Services.AddOAuthServer<AppUser>(options =>
 .BindConfiguration("OAuthServer"); // optional: appsettings values override the code above
 ```
 
-`TUser` is your Identity user type and must derive from `IdentityUser<TKey>`, as everywhere else in AuthEndpoints. The key type (`string`, `Guid`, …) is read from it.
+`TUser` is your Identity user type and must derive from `IdentityUser<TKey>`, as everywhere else in AuthEndpoints. The key type (`string`, `Guid`, …) is read from it at runtime. For Native AOT, name it instead: `AddOAuthServer<AppUser, Guid>(…)` and `modelBuilder.UseAuthEndpointsOpenIddict<AppUser, Guid>()` close every key-typed service, store and entity at compile time. Under Native AOT the `<TUser>` forms throw and name the overload to call.
 
 The app fails at startup when a required setting is missing: `Issuer`, `Audience`, `LoginUrl`, `ConsentUrl`, and exactly one certificate source. These are the settings only your app can decide. `Scopes` lists what clients may ask for.
 

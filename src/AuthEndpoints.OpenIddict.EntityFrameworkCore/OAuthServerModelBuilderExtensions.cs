@@ -1,5 +1,7 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using AuthEndpoints.Jwt;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OpenIddict.EntityFrameworkCore.Models;
@@ -13,6 +15,10 @@ public static class OAuthServerModelBuilderExtensions
     /// table, keyed by <typeparamref name="TUser"/>'s key type, with cascading foreign keys to <typeparamref name="TUser"/>.
     /// Call it from <c>OnModelCreating</c> after <c>base.OnModelCreating</c>, then add a migration.
     /// </summary>
+    /// <remarks>
+    /// This overload finds the key type at runtime, which Native AOT does not support. Apps published with Native AOT
+    /// call <see cref="UseAuthEndpointsOpenIddict{TUser, TKey}"/>.
+    /// </remarks>
     /// <typeparam name="TUser">The Identity user type. It must derive from <c>IdentityUser&lt;TKey&gt;</c>.</typeparam>
     /// <param name="builder">The model builder.</param>
     /// <param name="userForeignKey">
@@ -22,13 +28,45 @@ public static class OAuthServerModelBuilderExtensions
         where TUser : class
     {
         ArgumentNullException.ThrowIfNull(builder);
+        // Fails here when TUser is not an IdentityUser<TKey>.
         var keyType = TypeHelper.FindKeyType(typeof(TUser));
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+        {
+            throw new InvalidOperationException(
+                $"UseAuthEndpointsOpenIddict<{Display(typeof(TUser))}>() finds the user key type at runtime, which needs dynamic code (Native AOT does not have it). " +
+                $"Call UseAuthEndpointsOpenIddict<{Display(typeof(TUser))}, {Display(keyType)}>() instead.");
+        }
+
         typeof(OAuthServerModelBuilderExtensions)
             .GetMethod(nameof(Apply), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(typeof(TUser), keyType)
             .Invoke(null, BindingFlags.DoNotWrapExceptions, binder: null, [builder, userForeignKey], culture: null);
         return builder;
     }
+
+    /// <summary>
+    /// Same as <see cref="UseAuthEndpointsOpenIddict{TUser}"/>, with the user's key type given at compile time, so it
+    /// works in apps published with Native AOT. Use the same <typeparamref name="TKey"/> as <c>AddOAuthServer</c>.
+    /// </summary>
+    /// <typeparam name="TUser">The Identity user type.</typeparam>
+    /// <typeparam name="TKey">The key type of <typeparamref name="TUser"/>, and of the consent and developer app tables.</typeparam>
+    /// <param name="builder">The model builder.</param>
+    /// <param name="userForeignKey">
+    /// <see langword="false"/> when the users table is not in this context, for example when Identity uses a separate DbContext.
+    /// </param>
+    public static ModelBuilder UseAuthEndpointsOpenIddict<TUser, TKey>(this ModelBuilder builder, bool userForeignKey = true)
+        where TUser : IdentityUser<TKey>
+        where TKey : IEquatable<TKey>
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        Apply<TUser, TKey>(builder, userForeignKey);
+        return builder;
+    }
+
+    // IdentityRole<Guid> rather than IdentityRole`1, for error messages.
+    private static string Display(Type type) => type.IsGenericType
+        ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GenericTypeArguments.Select(Display))}>"
+        : type.Name;
 
     private static void Apply<TUser, TKey>(ModelBuilder builder, bool userForeignKey)
         where TUser : class
