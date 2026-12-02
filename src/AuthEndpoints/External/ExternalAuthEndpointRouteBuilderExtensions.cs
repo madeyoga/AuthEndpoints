@@ -170,15 +170,21 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
         foreach (var provider in providers)
         {
             var scheme = provider.Scheme;
+            // Services typed by TUser are resolved in the body: the request delegate generator skips endpoints whose
+            // parameters mention a type parameter, and those would fall back to runtime code generation.
             group.MapGet($"/link/{scheme}", (
                 string? returnUrl,
                 HttpContext context,
                 LinkGenerator linkGenerator,
-                Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager,
-                Microsoft.AspNetCore.Identity.UserManager<TUser> userManager,
                 IEnumerable<IExternalAuthProvider> registered) =>
                     ExternalAccountEndpoints<TUser>.StartLink(
-                        scheme, returnUrl, context, linkGenerator, signInManager, userManager, registered))
+                        scheme,
+                        returnUrl,
+                        context,
+                        linkGenerator,
+                        context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<TUser>>(),
+                        context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<TUser>>(),
+                        registered))
                 .RequireAuthEndpointsUser()
                 .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
                 .WithSummary($"Start linking the {scheme} account.")
@@ -188,12 +194,17 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
                 string? returnUrl,
                 string? error,
                 string? error_description,
-                Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager,
-                Microsoft.AspNetCore.Identity.UserManager<TUser> userManager,
                 IOptions<ExternalAuthOptions> options,
                 HttpContext httpContext) =>
                     ExternalAccountEndpoints<TUser>.LinkCallback(
-                        scheme, returnUrl, error, error_description, signInManager, userManager, options, httpContext))
+                        scheme,
+                        returnUrl,
+                        error,
+                        error_description,
+                        httpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<TUser>>(),
+                        httpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<TUser>>(),
+                        options,
+                        httpContext))
                 .RequireAuthEndpointsUser()
                 .WithSummary($"Complete linking the {scheme} account.")
                 .WithName(ExternalAccountEndpoints<TUser>.LinkCallbackEndpointName(scheme));
@@ -291,12 +302,17 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
         string? completer)
         where TUser : class, new()
     {
+        // Services typed by TUser are resolved in the body, so the request delegate generator can compile the endpoint.
         group.MapGet(provider.LoginPath, (
             string? returnUrl,
             HttpContext context,
-            LinkGenerator linkGenerator,
-            Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) =>
-                ExternalAuthEndpoints<TUser>.Login(returnUrl, context, linkGenerator, signInManager, provider))
+            LinkGenerator linkGenerator) =>
+                ExternalAuthEndpoints<TUser>.Login(
+                    returnUrl,
+                    context,
+                    linkGenerator,
+                    context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<TUser>>(),
+                    provider))
             .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
             .WithSummary($"Start {provider.Scheme} OAuth sign-in.")
             .WithName($"ExternalLogin-{provider.Scheme}");
@@ -306,7 +322,6 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
             string? returnUrl,
             string? error,
             string? error_description,
-            ExternalLoginService<TUser> loginService,
             IOptions<ExternalAuthOptions> options,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
@@ -315,7 +330,7 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
                     returnUrl,
                     error,
                     error_description,
-                    loginService,
+                    httpContext.RequestServices.GetRequiredService<ExternalLoginService<TUser>>(),
                     options,
                     httpContext,
                     cancellationToken))

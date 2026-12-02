@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.Jwt;
 
@@ -95,10 +96,10 @@ internal static class JwtEndpoints<TUser>
         HttpContext context,
         IRefreshTokenService refreshTokenService,
         IAccessTokenGenerator tokenGenerator,
-        IUserClaimsPrincipalFactory<TUser> claimsFactory,
-        UserManager<TUser> userManager,
         RefreshTokenCookieWriter refreshTokenCookieWriter)
     {
+        var claimsFactory = context.RequestServices.GetRequiredService<IUserClaimsPrincipalFactory<TUser>>();
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var session = JwtRefreshDelivery.Session(context);
         var presented = await JwtRefreshDelivery.ReadPresentedTokenAsync(context, session);
         if (presented.UnsupportedMediaType)

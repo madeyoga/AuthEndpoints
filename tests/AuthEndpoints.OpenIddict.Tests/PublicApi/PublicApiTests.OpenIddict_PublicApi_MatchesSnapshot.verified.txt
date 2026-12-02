@@ -488,18 +488,24 @@
         public Microsoft.Extensions.DependencyInjection.OpenIddictBuilder OpenIddict { get; }
         public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
         public System.Type UserType { get; }
-        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddClientMetadataHostFilter<TFilter>()
+        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddClientMetadataHostFilter<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TFilter>()
             where TFilter :  class, AuthEndpoints.OpenIddict.IOAuthClientMetadataHostFilter { }
-        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddDeveloperAppOwnerDisplay<TDisplay>()
+        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddDeveloperAppOwnerDisplay<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TDisplay>()
             where TDisplay :  class, AuthEndpoints.OpenIddict.IOAuthDeveloperAppOwnerDisplay { }
-        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddPrincipalFactory<TFactory>()
+        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddPrincipalFactory<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TFactory>()
             where TFactory :  class, AuthEndpoints.OpenIddict.IOAuthPrincipalFactory { }
-        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddScopeDescriptions<TDescriptions>()
+        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddScopeDescriptions<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TDescriptions>()
             where TDescriptions :  class, AuthEndpoints.OpenIddict.IOAuthScopeDescriptions { }
-        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddServerEvents<TEvents>()
+        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddServerEvents<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TEvents>()
             where TEvents :  class, AuthEndpoints.OpenIddict.IOAuthServerEvents { }
         public AuthEndpoints.OpenIddict.OAuthServerBuilder AddStores(AuthEndpoints.OpenIddict.OAuthServerStores stores) { }
         public AuthEndpoints.OpenIddict.OAuthServerBuilder AddTokenRateLimiter(System.Func<System.IServiceProvider, System.Threading.RateLimiting.PartitionedRateLimiter<AuthEndpoints.OpenIddict.OAuthRateLimitContext>> create) { }
+        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Binds OAuthServerOptions by reflection. Under trimming or Native AOT, call servic" +
+            "es.AddOptions<OAuthServerOptions>().BindConfiguration(...) in the app, with the " +
+            "configuration binding source generator.")]
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Binds OAuthServerOptions by reflection. Under trimming or Native AOT, call servic" +
+            "es.AddOptions<OAuthServerOptions>().BindConfiguration(...) in the app, with the " +
+            "configuration binding source generator.")]
         public AuthEndpoints.OpenIddict.OAuthServerBuilder BindConfiguration(string sectionPath) { }
     }
     public sealed class OAuthServerCertificateOptions

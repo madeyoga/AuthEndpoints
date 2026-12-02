@@ -1,4 +1,5 @@
-﻿using AuthEndpoints.Identity;
+﻿using System.Diagnostics.CodeAnalysis;
+using AuthEndpoints.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -60,7 +61,7 @@ public static class AuthEndpointsServiceCollectionExtensions
     /// <typeparam name="TUser">The Identity user type.</typeparam>
     /// <typeparam name="TRole">The Identity role type.</typeparam>
     /// <typeparam name="TKey">The key type of <typeparamref name="TUser"/> and <typeparamref name="TRole"/>.</typeparam>
-    public static AuthEndpointsBuilder AddAuthEndpoints<TUser, TRole, TKey>(
+    public static AuthEndpointsBuilder AddAuthEndpoints<TUser, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TRole, TKey>(
         this IServiceCollection services,
         Action<AuthEndpointsOptions>? configure = null)
         where TUser : IdentityUser<TKey>, new()

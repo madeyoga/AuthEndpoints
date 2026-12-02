@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.External.OAuth;
@@ -14,7 +15,7 @@ public sealed class ExternalAuthBuilder
 
     public IServiceCollection Services { get; }
 
-    public ExternalAuthBuilder AddProvider<TProvider>()
+    public ExternalAuthBuilder AddProvider<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TProvider>()
         where TProvider : class, IExternalAuthProvider
     {
         Services.AddSingleton<IExternalAuthProvider, TProvider>();

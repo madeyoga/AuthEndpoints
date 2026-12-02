@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -17,14 +18,15 @@ public static class OAuthServerEntityFrameworkCoreExtensions
     /// <c>AddOAuthServer&lt;TUser, TKey&gt;()</c> this works with Native AOT.
     /// Events raised while <typeparamref name="TContext"/> has a transaction open wait for its commit.
     /// </remarks>
-    public static OAuthServerBuilder AddEntityFrameworkStores<TContext>(this OAuthServerBuilder builder)
+    public static OAuthServerBuilder AddEntityFrameworkStores<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TContext>(this OAuthServerBuilder builder)
         where TContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.AddStores(new EntityFrameworkStores<TContext>());
     }
 
-    private sealed class EntityFrameworkStores<TContext> : OAuthServerStores
+    // The members EF Core needs on a context type (ConfigureDbContext).
+    private sealed class EntityFrameworkStores<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties)] TContext> : OAuthServerStores
         where TContext : DbContext
     {
         public override void Register<TUser, TKey>(OAuthServerBuilder builder)

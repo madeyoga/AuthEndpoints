@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.Sessions;
 
@@ -77,9 +78,9 @@ internal static class ActiveSessionEndpoints<TUser>
 {
     public static async Task<Results<Ok<List<ActiveSessionInfo>>, UnauthorizedHttpResult>> List(
         HttpContext context,
-        UserManager<TUser> userManager,
         ActiveSessionService store)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -104,9 +105,9 @@ internal static class ActiveSessionEndpoints<TUser>
     public static async Task<Results<NoContent, NotFound, UnauthorizedHttpResult>> Revoke(
         string id,
         HttpContext context,
-        UserManager<TUser> userManager,
         ActiveSessionService store)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var userId = userManager.GetUserId(context.User);
         if (string.IsNullOrEmpty(userId))
         {
@@ -120,9 +121,9 @@ internal static class ActiveSessionEndpoints<TUser>
 
     public static async Task<Results<Ok<RevokeOtherSessionsResponse>, Conflict, UnauthorizedHttpResult>> RevokeOthers(
         HttpContext context,
-        UserManager<TUser> userManager,
         ActiveSessionService store)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var userId = userManager.GetUserId(context.User);
         if (string.IsNullOrEmpty(userId))
         {

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.RateLimiting;
 using AuthEndpoints.Identity;
 using AuthEndpoints.Jwt;
@@ -47,10 +48,20 @@ public sealed class OAuthServerBuilder
         return this;
     }
 
+    private const string BindingReflection =
+        "Binds OAuthServerOptions by reflection. Under trimming or Native AOT, call services.AddOptions<OAuthServerOptions>().BindConfiguration(...) in the app, with the configuration binding source generator.";
+
     /// <summary>The underlying OpenIddict builder, for settings this package does not cover.</summary>
     public OpenIddictBuilder OpenIddict { get; }
 
     /// <summary>Binds <see cref="OAuthServerOptions"/> from a configuration section, for example <c>OAuthServer</c>.</summary>
+    /// <remarks>
+    /// The binding uses reflection. In an app published with Native AOT or trimming, bind in the app instead, where the
+    /// configuration binding source generator handles it:
+    /// <c>services.AddOptions&lt;OAuthServerOptions&gt;().BindConfiguration("OAuthServer")</c>.
+    /// </remarks>
+    [RequiresUnreferencedCode(BindingReflection)]
+    [RequiresDynamicCode(BindingReflection)]
     public OAuthServerBuilder BindConfiguration(string sectionPath)
     {
         Services.AddOptions<OAuthServerOptions>().BindConfiguration(sectionPath);
@@ -58,7 +69,7 @@ public sealed class OAuthServerBuilder
     }
 
     /// <summary>Replaces the default <see cref="IOAuthPrincipalFactory"/> (which puts the user id in <c>sub</c>).</summary>
-    public OAuthServerBuilder AddPrincipalFactory<TFactory>()
+    public OAuthServerBuilder AddPrincipalFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TFactory>()
         where TFactory : class, IOAuthPrincipalFactory
     {
         Services.RemoveAll<IOAuthPrincipalFactory>();
@@ -84,7 +95,7 @@ public sealed class OAuthServerBuilder
     /// Adds a subscriber for <see cref="OAuthServerEvent"/>s, for example an audit log. Call it once per subscriber; each
     /// one gets every event, in registration order. Subscribers are scoped. One that throws is logged and skipped.
     /// </summary>
-    public OAuthServerBuilder AddServerEvents<TEvents>()
+    public OAuthServerBuilder AddServerEvents<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TEvents>()
         where TEvents : class, IOAuthServerEvents
     {
         Services.TryAddEnumerable(ServiceDescriptor.Scoped<IOAuthServerEvents, TEvents>());
@@ -95,7 +106,7 @@ public sealed class OAuthServerBuilder
     /// Decides which hosts may serve client ID metadata documents, after <c>ClientMetadataDocuments.DeniedHosts</c> and
     /// <c>AllowedHosts</c>. Without it, every public host those lists allow is accepted.
     /// </summary>
-    public OAuthServerBuilder AddClientMetadataHostFilter<TFilter>()
+    public OAuthServerBuilder AddClientMetadataHostFilter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TFilter>()
         where TFilter : class, IOAuthClientMetadataHostFilter
     {
         Services.RemoveAll<IOAuthClientMetadataHostFilter>();
@@ -107,7 +118,7 @@ public sealed class OAuthServerBuilder
     /// Shows who built a developer app on the consent card (<c>owner</c>). Without it, <c>owner</c> is always
     /// <see langword="null"/>: the package never reads the owner's email or user name itself.
     /// </summary>
-    public OAuthServerBuilder AddDeveloperAppOwnerDisplay<TDisplay>()
+    public OAuthServerBuilder AddDeveloperAppOwnerDisplay<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TDisplay>()
         where TDisplay : class, IOAuthDeveloperAppOwnerDisplay
     {
         Services.RemoveAll<IOAuthDeveloperAppOwnerDisplay>();
@@ -119,7 +130,7 @@ public sealed class OAuthServerBuilder
     /// Replaces the default <see cref="IOAuthScopeDescriptions"/> (which reads <see cref="OAuthServerOptions.ScopeDefinitions"/>),
     /// for example to load scope display names and descriptions from a database or resource files.
     /// </summary>
-    public OAuthServerBuilder AddScopeDescriptions<TDescriptions>()
+    public OAuthServerBuilder AddScopeDescriptions<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TDescriptions>()
         where TDescriptions : class, IOAuthScopeDescriptions
     {
         Services.RemoveAll<IOAuthScopeDescriptions>();

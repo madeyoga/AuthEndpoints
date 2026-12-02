@@ -18,12 +18,15 @@ internal static class PasskeyEndpoints<TUser>
 {
     private static readonly EmailAddressAttribute EmailAddressAttribute = new();
 
+    // Keep a parameter besides HttpContext: a method taking only HttpContext binds to MapPost(string, RequestDelegate),
+    // which ignores the returned result.
     public static async Task<Results<ContentHttpResult, NotFound, ValidationProblem, ProblemHttpResult>> CreationOptions(
-        HttpContext context,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        ClaimsPrincipal principal,
+        HttpContext context)
     {
-        var user = await userManager.GetUserAsync(context.User);
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
+        var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
             return TypedResults.NotFound();
@@ -44,9 +47,10 @@ internal static class PasskeyEndpoints<TUser>
 
     public static async Task<ContentHttpResult> RequestOptions(
         [FromBody] PasskeyRequestOptionsRequest? request,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var email = request?.Email?.Trim();
         var user = string.IsNullOrEmpty(email) ? null : await userManager.FindByEmailAsync(email);
         var optionsJson = await signInManager.MakePasskeyRequestOptionsAsync(user);
@@ -55,10 +59,10 @@ internal static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok<PasskeyCredentialResponse>, NotFound, ValidationProblem, ProblemHttpResult>> AddPasskey(
         [FromBody] PasskeyVerifyAndStoreRequest request,
-        HttpContext context,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -114,8 +118,9 @@ internal static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok<PasskeyListResponse>, NotFound>> ListPasskeys(
         ClaimsPrincipal principal,
-        UserManager<TUser> userManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
@@ -130,9 +135,9 @@ internal static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok, NotFound, ValidationProblem, ProblemHttpResult>> RenamePasskey(
         [FromBody] PasskeyRenameRequest request,
-        HttpContext context,
-        UserManager<TUser> userManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -170,9 +175,9 @@ internal static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok, NotFound, ValidationProblem, ProblemHttpResult>> DeletePasskey(
         string credentialIdUrl,
-        HttpContext context,
-        UserManager<TUser> userManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -208,9 +213,10 @@ internal static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<ContentHttpResult, ValidationProblem, ProblemHttpResult>> RegisterOptions(
         [FromBody] PasskeyRegisterOptionsRequest request,
-        SignInManager<TUser> signInManager,
-        IPasskeyUserIdFactory userIdFactory)
+        IPasskeyUserIdFactory userIdFactory,
+        HttpContext context)
     {
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var email = request.Email.Trim();
         if (string.IsNullOrEmpty(email) || !EmailAddressAttribute.IsValid(email))
         {
@@ -327,10 +333,10 @@ internal static class PasskeyEndpoints<TUser>
         [FromQuery] bool? useCookies,
         [FromQuery] bool? useSessionCookies,
         HttpContext httpContext,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager,
         CancellationToken cancellationToken)
     {
+        var userManager = httpContext.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = httpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
         if (string.IsNullOrEmpty(request.CredentialJson))
         {
             return TypedResults.Problem(

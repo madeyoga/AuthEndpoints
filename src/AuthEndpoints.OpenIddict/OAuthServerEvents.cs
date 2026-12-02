@@ -378,10 +378,10 @@ internal static class OAuthAuthorizationProperties
             ?? throw new InvalidOperationException("The authorization was not stored.");
         var descriptor = new OpenIddictAuthorizationDescriptor();
         await authorizations.PopulateAsync(descriptor, authorization, cancellationToken);
-        descriptor.Properties[OAuthServerConstants.AuthorizationUserProperty] = JsonSerializer.SerializeToElement(userId);
+        descriptor.Properties[OAuthServerConstants.AuthorizationUserProperty] = JsonSerializer.SerializeToElement(userId, OAuthJsonContext.Default.String);
         if (!string.IsNullOrEmpty(resource))
         {
-            descriptor.Properties[OAuthServerConstants.AuthorizationResourceProperty] = JsonSerializer.SerializeToElement(resource);
+            descriptor.Properties[OAuthServerConstants.AuthorizationResourceProperty] = JsonSerializer.SerializeToElement(resource, OAuthJsonContext.Default.String);
         }
 
         await authorizations.UpdateAsync(authorization, descriptor, cancellationToken);
@@ -473,7 +473,7 @@ internal sealed partial class RaiseTokenEvents(
         var descriptor = new OpenIddictAuthorizationDescriptor();
         await authorizations.PopulateAsync(descriptor, authorization, cancellationToken);
         descriptor.Properties[OAuthServerConstants.AuthorizationLastUsedProperty]
-            = JsonSerializer.SerializeToElement(now.ToString("O", CultureInfo.InvariantCulture));
+            = JsonSerializer.SerializeToElement(now.ToString("O", CultureInfo.InvariantCulture), OAuthJsonContext.Default.String);
         try
         {
             await authorizations.UpdateAsync(authorization, descriptor, cancellationToken);

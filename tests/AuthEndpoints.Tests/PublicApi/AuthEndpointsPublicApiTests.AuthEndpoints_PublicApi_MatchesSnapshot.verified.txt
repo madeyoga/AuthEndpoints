@@ -21,7 +21,7 @@
         public AuthEndpoints.AuthEndpointsBuilder AddJwt(System.Action<AuthEndpoints.Jwt.SimpleJwtOptions> configure) { }
         public AuthEndpoints.AuthEndpointsBuilder AddPasskeys(System.Action<AuthEndpoints.PasskeyFeatureOptions>? configure = null) { }
         public AuthEndpoints.AuthEndpointsBuilder AddPassword(System.Action<AuthEndpoints.PasswordFeatureOptions>? configure = null) { }
-        public AuthEndpoints.AuthEndpointsBuilder AddRoles<TRole>()
+        public AuthEndpoints.AuthEndpointsBuilder AddRoles<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TRole>()
             where TRole :  class { }
         public AuthEndpoints.AuthEndpointsBuilder AddStores(AuthEndpoints.AuthEndpointsStores stores) { }
         public AuthEndpoints.AuthEndpointsBuilder ConfigureIdentity(System.Action<Microsoft.AspNetCore.Identity.IdentityOptions> configure) { }
@@ -49,7 +49,7 @@
         public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
             where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
             where TKey : System.IEquatable<TKey> { }
-        public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser, TRole, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
+        public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TRole, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
             where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
             where TRole : Microsoft.AspNetCore.Identity.IdentityRole<TKey>
             where TKey : System.IEquatable<TKey> { }
@@ -99,7 +99,7 @@
     }
     public static class SignInCompleterServiceCollectionExtensions
     {
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSignInCompleter<TUser, TCompleter>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name)
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSignInCompleter<TUser, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TCompleter>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name)
             where TUser :  class
             where TCompleter :  class, AuthEndpoints.ISignInCompleter<TUser> { }
     }
@@ -317,7 +317,7 @@ namespace AuthEndpoints.External.OAuth
         public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
         public System.Type UserType { get; }
         public AuthEndpoints.External.OAuth.ExternalAuthBuilder AddProvider(AuthEndpoints.External.OAuth.IExternalAuthProvider provider) { }
-        public AuthEndpoints.External.OAuth.ExternalAuthBuilder AddProvider<TProvider>()
+        public AuthEndpoints.External.OAuth.ExternalAuthBuilder AddProvider<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TProvider>()
             where TProvider :  class, AuthEndpoints.External.OAuth.IExternalAuthProvider { }
     }
     public static class ExternalAuthEndpointRouteBuilderExtensions
@@ -821,13 +821,13 @@ namespace AuthEndpoints.Jwt
         public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
         public System.Type UserKeyType { get; }
         public System.Type UserType { get; }
-        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddAccessTokenGenerator<TGenerator>()
+        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddAccessTokenGenerator<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TGenerator>()
             where TGenerator :  class { }
-        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddErrorDescriber<TDescriber>()
+        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddErrorDescriber<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TDescriber>()
             where TDescriber : Microsoft.AspNetCore.Identity.IdentityErrorDescriber { }
-        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddRefreshTokenService<TService>()
+        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddRefreshTokenService<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TService>()
             where TService :  class { }
-        protected AuthEndpoints.Jwt.SimpleJwtBuilder AddScoped(System.Type serviceType, System.Type concreteType) { }
+        protected AuthEndpoints.Jwt.SimpleJwtBuilder AddScoped(System.Type serviceType, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] System.Type concreteType) { }
     }
     public class SimpleJwtLoginRequest
     {
@@ -992,7 +992,7 @@ namespace AuthEndpoints.Passkey
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeySignUpEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where TUser :  class { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyUserIdFactory(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Func<string> createUserId) { }
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyUserIdFactory<TFactory>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyUserIdFactory<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TFactory>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where TFactory :  class, AuthEndpoints.Passkey.IPasskeyUserIdFactory { }
     }
 }

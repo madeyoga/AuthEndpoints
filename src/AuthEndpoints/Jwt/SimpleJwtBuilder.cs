@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.Jwt;
@@ -21,23 +22,23 @@ public class SimpleJwtBuilder
         Options = options;
     }
 
-    protected SimpleJwtBuilder AddScoped(Type serviceType, Type concreteType)
+    protected SimpleJwtBuilder AddScoped(Type serviceType, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type concreteType)
     {
         Services.AddScoped(serviceType, concreteType);
         return this;
     }
 
-    public virtual SimpleJwtBuilder AddAccessTokenGenerator<TGenerator>() where TGenerator : class
+    public virtual SimpleJwtBuilder AddAccessTokenGenerator<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGenerator>() where TGenerator : class
     {
         return AddScoped(typeof(IAccessTokenGenerator), typeof(TGenerator));
     }
 
-    public virtual SimpleJwtBuilder AddRefreshTokenService<TService>() where TService : class
+    public virtual SimpleJwtBuilder AddRefreshTokenService<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>() where TService : class
     {
         return AddScoped(typeof(IRefreshTokenService), typeof(TService));
     }
 
-    public virtual SimpleJwtBuilder AddErrorDescriber<TDescriber>() where TDescriber : IdentityErrorDescriber
+    public virtual SimpleJwtBuilder AddErrorDescriber<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TDescriber>() where TDescriber : IdentityErrorDescriber
     {
         Services.AddScoped<IdentityErrorDescriber, TDescriber>();
         return this;

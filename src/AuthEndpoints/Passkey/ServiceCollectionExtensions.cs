@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Threading.RateLimiting;
 using AuthEndpoints.Identity;
 using AuthEndpoints.ReAuth;
@@ -201,7 +202,7 @@ public static class ServiceCollectionExtensions
     /// Replaces the default <see cref="IPasskeyUserIdFactory"/> used when minting
     /// a user id during passwordless passkey registration.
     /// </summary>
-    public static IServiceCollection AddPasskeyUserIdFactory<TFactory>(this IServiceCollection services)
+    public static IServiceCollection AddPasskeyUserIdFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TFactory>(this IServiceCollection services)
         where TFactory : class, IPasskeyUserIdFactory
     {
         services.AddSingleton<IPasskeyUserIdFactory, TFactory>();

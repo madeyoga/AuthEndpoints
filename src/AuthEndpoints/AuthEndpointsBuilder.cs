@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.Identity;
 using AuthEndpoints.Jwt;
@@ -53,7 +54,7 @@ public abstract class AuthEndpointsBuilder
     /// <exception cref="InvalidOperationException">
     /// The stores were already added, or a different role type is already registered.
     /// </exception>
-    public AuthEndpointsBuilder AddRoles<TRole>()
+    public AuthEndpointsBuilder AddRoles<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TRole>()
         where TRole : class
     {
         if (Identity.RoleType == typeof(TRole))

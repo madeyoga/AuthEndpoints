@@ -39,7 +39,9 @@ internal sealed class AttachDelegatedCallerClaims : IOpenIddictValidationHandler
         {
             identity.AddClaim(new Claim(
                 CallerKinds.ActorClaimType,
-                JsonSerializer.Serialize(new Dictionary<string, string> { ["client_id"] = clientId }),
+                JsonSerializer.Serialize(
+                    new Dictionary<string, string> { ["client_id"] = clientId },
+                    OAuthJsonContext.Default.DictionaryStringString),
                 Microsoft.IdentityModel.JsonWebTokens.JsonClaimValueTypes.Json));
         }
 

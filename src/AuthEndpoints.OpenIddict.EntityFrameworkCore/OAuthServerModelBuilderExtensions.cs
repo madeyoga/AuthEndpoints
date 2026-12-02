@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using AuthEndpoints.Jwt;
@@ -10,6 +11,13 @@ namespace AuthEndpoints.OpenIddict;
 
 public static class OAuthServerModelBuilderExtensions
 {
+    // The members EF Core needs on an entity type: TUser is the principal of the user foreign keys (HasOne<TUser>).
+    private const DynamicallyAccessedMemberTypes EntityMembers =
+        DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors
+        | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.NonPublicFields
+        | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties
+        | DynamicallyAccessedMemberTypes.Interfaces;
+
     /// <summary>
     /// Adds the OpenIddict entities, the <c>OAuthRequests</c> pending-consent table, and the <c>OAuthDeveloperApps</c>
     /// table, keyed by <typeparamref name="TUser"/>'s key type, with cascading foreign keys to <typeparamref name="TUser"/>.
@@ -24,7 +32,7 @@ public static class OAuthServerModelBuilderExtensions
     /// <param name="userForeignKey">
     /// <see langword="false"/> when the users table is not in this context, for example when Identity uses a separate DbContext.
     /// </param>
-    public static ModelBuilder UseAuthEndpointsOpenIddict<TUser>(this ModelBuilder builder, bool userForeignKey = true)
+    public static ModelBuilder UseAuthEndpointsOpenIddict<[DynamicallyAccessedMembers(EntityMembers)] TUser>(this ModelBuilder builder, bool userForeignKey = true)
         where TUser : class
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -54,7 +62,7 @@ public static class OAuthServerModelBuilderExtensions
     /// <param name="userForeignKey">
     /// <see langword="false"/> when the users table is not in this context, for example when Identity uses a separate DbContext.
     /// </param>
-    public static ModelBuilder UseAuthEndpointsOpenIddict<TUser, TKey>(this ModelBuilder builder, bool userForeignKey = true)
+    public static ModelBuilder UseAuthEndpointsOpenIddict<[DynamicallyAccessedMembers(EntityMembers)] TUser, TKey>(this ModelBuilder builder, bool userForeignKey = true)
         where TUser : IdentityUser<TKey>
         where TKey : IEquatable<TKey>
     {
@@ -68,7 +76,7 @@ public static class OAuthServerModelBuilderExtensions
         ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GenericTypeArguments.Select(Display))}>"
         : type.Name;
 
-    private static void Apply<TUser, TKey>(ModelBuilder builder, bool userForeignKey)
+    private static void Apply<[DynamicallyAccessedMembers(EntityMembers)] TUser, TKey>(ModelBuilder builder, bool userForeignKey)
         where TUser : class
         where TKey : IEquatable<TKey>
     {
