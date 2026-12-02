@@ -70,6 +70,9 @@ public class PackageDependencyRangeTests
         start.ArgumentList.Add("--nologo");
         start.ArgumentList.Add("-v");
         start.ArgumentList.Add("q");
+        // MSBuild worker nodes and the compiler server started by this pack would inherit the redirected output and
+        // outlive it, so the reads below would wait for their idle timeout (15 minutes for MSBuild nodes).
+        start.ArgumentList.Add("--disable-build-servers");
 
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
