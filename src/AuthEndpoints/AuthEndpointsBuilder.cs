@@ -180,7 +180,7 @@ public abstract class AuthEndpointsBuilder
     private protected abstract void AddJwtEndpoints(Action<SimpleJwtOptions> configure);
 }
 
-internal sealed class AuthEndpointsBuilder<TUser> : AuthEndpointsBuilder
+internal class AuthEndpointsBuilder<TUser> : AuthEndpointsBuilder
     where TUser : class, new()
 {
     internal AuthEndpointsBuilder(IServiceCollection services, IdentityBuilder identity)
@@ -214,6 +214,40 @@ internal sealed class AuthEndpointsBuilder<TUser> : AuthEndpointsBuilder
     }
 }
 
+/// <summary>Created by <c>AddAuthEndpoints&lt;TUser, TKey&gt;</c>: store packages get the key type at compile time.</summary>
+internal class AuthEndpointsBuilder<TUser, TKey> : AuthEndpointsBuilder<TUser>
+    where TUser : IdentityUser<TKey>, new()
+    where TKey : IEquatable<TKey>
+{
+    internal AuthEndpointsBuilder(IServiceCollection services, IdentityBuilder identity)
+        : base(services, identity)
+    {
+    }
+
+    private protected override void RegisterStores(AuthEndpointsStores stores)
+    {
+        stores.Register<TUser, TKey>(Services, Identity);
+    }
+}
+
+/// <summary>Created by <c>AddAuthEndpoints&lt;TUser, TRole, TKey&gt;</c>: store packages get the role type too.</summary>
+internal sealed class AuthEndpointsBuilder<TUser, TRole, TKey> : AuthEndpointsBuilder<TUser, TKey>
+    where TUser : IdentityUser<TKey>, new()
+    where TRole : IdentityRole<TKey>
+    where TKey : IEquatable<TKey>
+{
+    internal AuthEndpointsBuilder(IServiceCollection services, IdentityBuilder identity)
+        : base(services, identity)
+    {
+    }
+
+    private protected override void RegisterStores(AuthEndpointsStores stores)
+    {
+        // AddRoles refuses a second role type, so the role type is still TRole here.
+        stores.Register<TUser, TRole, TKey>(Services, Identity);
+    }
+}
+
 /// <summary>
 /// Registers the stores that ASP.NET Core Identity and AuthEndpoints read and write through. Store packages derive from
 /// it and pass an instance to <see cref="AuthEndpointsBuilder.AddStores"/>; AuthEndpoints.EntityFrameworkCore does this in
@@ -232,6 +266,29 @@ public abstract class AuthEndpointsStores
     /// </summary>
     public abstract void Register<TUser>(IServiceCollection services, IdentityBuilder identity)
         where TUser : class, new();
+
+    /// <summary>
+    /// Registers the stores for <typeparamref name="TUser"/>, whose key type is <typeparamref name="TKey"/>.
+    /// <c>AddAuthEndpoints&lt;TUser, TKey&gt;</c> calls this instead of <see cref="Register{TUser}"/>, so a store package
+    /// can close its generic store types at compile time, without <c>MakeGenericType</c> (which Native AOT cannot
+    /// compile). <paramref name="identity"/> carries the role type when <see cref="AuthEndpointsBuilder.AddRoles{TRole}"/>
+    /// was called. The default calls <see cref="Register{TUser}"/>.
+    /// </summary>
+    public virtual void Register<TUser, TKey>(IServiceCollection services, IdentityBuilder identity)
+        where TUser : IdentityUser<TKey>, new()
+        where TKey : IEquatable<TKey>
+        => Register<TUser>(services, identity);
+
+    /// <summary>
+    /// Registers the stores for <typeparamref name="TUser"/> and <typeparamref name="TRole"/>, keyed by
+    /// <typeparamref name="TKey"/>. <c>AddAuthEndpoints&lt;TUser, TRole, TKey&gt;</c> calls this instead of
+    /// <see cref="Register{TUser, TKey}"/>. The default calls <see cref="Register{TUser, TKey}"/>.
+    /// </summary>
+    public virtual void Register<TUser, TRole, TKey>(IServiceCollection services, IdentityBuilder identity)
+        where TUser : IdentityUser<TKey>, new()
+        where TRole : IdentityRole<TKey>
+        where TKey : IEquatable<TKey>
+        => Register<TUser, TKey>(services, identity);
 }
 
 /// <summary>Which password routes <c>AddPassword</c> adds. Sign-in is always added.</summary>

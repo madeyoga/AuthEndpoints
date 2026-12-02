@@ -30,7 +30,51 @@ public static class AuthEndpointsServiceCollectionExtensions
         where TUser : class, new()
     {
         ArgumentNullException.ThrowIfNull(services);
+        return new AuthEndpointsBuilder<TUser>(services, AddCore<TUser>(services, configure));
+    }
 
+    /// <summary>
+    /// Same as <see cref="AddAuthEndpoints{TUser}"/>, with the user's key type given at compile time. Store packages then
+    /// close their generic store types over <typeparamref name="TKey"/> directly: AuthEndpoints.EntityFrameworkCore
+    /// registers <c>UserOnlyStore&lt;TUser, TContext, TKey&gt;</c> itself instead of finding the key type by reflection.
+    /// Use it in apps published with Native AOT. For roles, use <see cref="AddAuthEndpoints{TUser, TRole, TKey}"/>.
+    /// </summary>
+    /// <typeparam name="TUser">The Identity user type.</typeparam>
+    /// <typeparam name="TKey">The key type of <typeparamref name="TUser"/>, for example <see cref="Guid"/> or <see cref="string"/>.</typeparam>
+    public static AuthEndpointsBuilder AddAuthEndpoints<TUser, TKey>(
+        this IServiceCollection services,
+        Action<AuthEndpointsOptions>? configure = null)
+        where TUser : IdentityUser<TKey>, new()
+        where TKey : IEquatable<TKey>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return new AuthEndpointsBuilder<TUser, TKey>(services, AddCore<TUser>(services, configure));
+    }
+
+    /// <summary>
+    /// Same as <see cref="AddAuthEndpoints{TUser, TKey}"/> followed by <see cref="AuthEndpointsBuilder.AddRoles{TRole}"/>,
+    /// with the role type given at compile time. AuthEndpoints.EntityFrameworkCore then registers
+    /// <c>UserStore&lt;TUser, TRole, TContext, TKey&gt;</c> and <c>RoleStore&lt;TRole, TContext, TKey&gt;</c> itself.
+    /// Use it in apps with roles that are published with Native AOT.
+    /// </summary>
+    /// <typeparam name="TUser">The Identity user type.</typeparam>
+    /// <typeparam name="TRole">The Identity role type.</typeparam>
+    /// <typeparam name="TKey">The key type of <typeparamref name="TUser"/> and <typeparamref name="TRole"/>.</typeparam>
+    public static AuthEndpointsBuilder AddAuthEndpoints<TUser, TRole, TKey>(
+        this IServiceCollection services,
+        Action<AuthEndpointsOptions>? configure = null)
+        where TUser : IdentityUser<TKey>, new()
+        where TRole : IdentityRole<TKey>
+        where TKey : IEquatable<TKey>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return new AuthEndpointsBuilder<TUser, TRole, TKey>(services, AddCore<TUser>(services, configure))
+            .AddRoles<TRole>();
+    }
+
+    private static IdentityBuilder AddCore<TUser>(IServiceCollection services, Action<AuthEndpointsOptions>? configure)
+        where TUser : class, new()
+    {
         services.TryAddSingleton<AuthEndpointsRegistration>();
         var options = services.AddOptions<AuthEndpointsOptions>().ValidateOnStart();
         if (configure is not null)
@@ -46,7 +90,6 @@ public static class AuthEndpointsServiceCollectionExtensions
         var identity = services.AddAuthEndpointsIdentity<TUser>();
         services.AddCookieSessionEndpoints();
         services.AddAccountManagementEndpoints();
-
-        return new AuthEndpointsBuilder<TUser>(services, identity);
+        return identity;
     }
 }

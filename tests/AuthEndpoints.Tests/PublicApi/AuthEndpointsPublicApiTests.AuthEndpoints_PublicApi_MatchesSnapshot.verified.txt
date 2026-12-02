@@ -46,6 +46,13 @@
     {
         public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
             where TUser :  class, new () { }
+        public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TKey : System.IEquatable<TKey> { }
+        public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser, TRole, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TRole : Microsoft.AspNetCore.Identity.IdentityRole<TKey>
+            where TKey : System.IEquatable<TKey> { }
     }
     public enum AuthEndpointsSession
     {
@@ -58,6 +65,13 @@
         protected AuthEndpointsStores() { }
         public abstract void Register<TUser>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.AspNetCore.Identity.IdentityBuilder identity)
             where TUser :  class, new ();
+        public virtual void Register<TUser, TKey>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.AspNetCore.Identity.IdentityBuilder identity)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TKey : System.IEquatable<TKey> { }
+        public virtual void Register<TUser, TRole, TKey>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.AspNetCore.Identity.IdentityBuilder identity)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TRole : Microsoft.AspNetCore.Identity.IdentityRole<TKey>
+            where TKey : System.IEquatable<TKey> { }
     }
     public sealed class EmailConfirmationOptions
     {

@@ -20,6 +20,8 @@ protected override void OnModelCreating(ModelBuilder builder)
 }
 ```
 
+For Native AOT, give the key type: `AddOAuthServer<AppUser, Guid>(…)` and `builder.UseAuthEndpointsOpenIddict<AppUser, Guid>()`. `AddEntityFrameworkStores<AppDbContext>()` takes the key type from the builder, so it does not change.
+
 To use other storage, skip this package and register OpenIddict's stores (`IOpenIddictApplicationStore<>`, `IOpenIddictAuthorizationStore<>`, `IOpenIddictScopeStore<>`, `IOpenIddictTokenStore<>`) and the AuthEndpoints ones (`IOAuthRequestStore<TKey>`, `IOAuthDeveloperAppStore<TKey>`, `IOAuthServerQueries`, `IOAuthServerEventTransactions`, `IOAuthAuthorizationRefresher`).
 
 Docs: https://authendpoints.harten.id

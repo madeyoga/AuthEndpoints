@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Identity;
+
 namespace AuthEndpoints.OpenIddict;
 
 /// <summary>
@@ -168,4 +170,22 @@ public interface IOAuthAuthorizationRefresher
 {
     /// <summary>Reloads <paramref name="authorization"/> from the store, or forgets it when it was deleted.</summary>
     ValueTask RefreshAsync(object authorization, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Registers the stores the OAuth server reads and writes through. Store packages derive from it and pass an instance to
+/// <see cref="OAuthServerBuilder.AddStores"/>; AuthEndpoints.OpenIddict.EntityFrameworkCore does this in
+/// <c>AddEntityFrameworkStores&lt;TContext&gt;()</c>.
+/// </summary>
+/// <remarks>
+/// <see cref="Register{TUser, TKey}"/> gets the user and key types the builder was created with, so a store package can
+/// close its generic store types (for example <see cref="IOAuthRequestStore{TKey}"/>) at compile time, without
+/// <c>MakeGenericType</c>, which Native AOT cannot compile.
+/// </remarks>
+public abstract class OAuthServerStores
+{
+    /// <summary>Registers the stores for <typeparamref name="TUser"/>, whose key type is <typeparamref name="TKey"/>.</summary>
+    public abstract void Register<TUser, TKey>(OAuthServerBuilder builder)
+        where TUser : IdentityUser<TKey>
+        where TKey : IEquatable<TKey>;
 }

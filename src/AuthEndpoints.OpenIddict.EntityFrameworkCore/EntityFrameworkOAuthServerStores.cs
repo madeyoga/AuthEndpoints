@@ -31,7 +31,7 @@ internal static class OAuthServerModel
         {
             throw new InvalidOperationException(
                 $"{db.GetType().Name} has no OAuth server tables for user key type {typeof(TKey).Name}. " +
-                "Call modelBuilder.UseAuthEndpointsOpenIddict<TUser>() in OnModelCreating, with the same TUser as AddOAuthServer, then add a migration.");
+                "Call modelBuilder.UseAuthEndpointsOpenIddict<TUser>() (or <TUser, TKey>) in OnModelCreating, with the same TUser as AddOAuthServer, then add a migration.");
         }
     }
 }

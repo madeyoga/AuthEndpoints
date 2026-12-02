@@ -498,6 +498,7 @@
             where TDescriptions :  class, AuthEndpoints.OpenIddict.IOAuthScopeDescriptions { }
         public AuthEndpoints.OpenIddict.OAuthServerBuilder AddServerEvents<TEvents>()
             where TEvents :  class, AuthEndpoints.OpenIddict.IOAuthServerEvents { }
+        public AuthEndpoints.OpenIddict.OAuthServerBuilder AddStores(AuthEndpoints.OpenIddict.OAuthServerStores stores) { }
         public AuthEndpoints.OpenIddict.OAuthServerBuilder AddTokenRateLimiter(System.Func<System.IServiceProvider, System.Threading.RateLimiting.PartitionedRateLimiter<AuthEndpoints.OpenIddict.OAuthRateLimitContext>> create) { }
         public AuthEndpoints.OpenIddict.OAuthServerBuilder BindConfiguration(string sectionPath) { }
     }
@@ -640,8 +641,21 @@
         public const string ValidationScheme = "OpenIddict.Validation.AspNetCore";
         public static AuthEndpoints.OpenIddict.OAuthServerBuilder AddAuthEndpointsOpenIddict<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.OpenIddict.OAuthServerOptions>? configure = null)
             where TUser :  class { }
+        public static AuthEndpoints.OpenIddict.OAuthServerBuilder AddAuthEndpointsOpenIddict<TUser, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.OpenIddict.OAuthServerOptions>? configure = null)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>
+            where TKey : System.IEquatable<TKey> { }
         public static AuthEndpoints.OpenIddict.OAuthServerBuilder AddOAuthServer<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.OpenIddict.OAuthServerOptions>? configure = null)
             where TUser :  class { }
+        public static AuthEndpoints.OpenIddict.OAuthServerBuilder AddOAuthServer<TUser, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.OpenIddict.OAuthServerOptions>? configure = null)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>
+            where TKey : System.IEquatable<TKey> { }
+    }
+    public abstract class OAuthServerStores
+    {
+        protected OAuthServerStores() { }
+        public abstract void Register<TUser, TKey>(AuthEndpoints.OpenIddict.OAuthServerBuilder builder)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>
+            where TKey : System.IEquatable<TKey>;
     }
     public static class OAuthStoreLimits
     {

@@ -17,17 +17,35 @@ namespace AuthEndpoints.OpenIddict;
 /// <summary>Returned by <c>AddAuthEndpointsOpenIddict</c> for further configuration.</summary>
 public sealed class OAuthServerBuilder
 {
-    internal OAuthServerBuilder(IServiceCollection services, OpenIddictBuilder openIddict, Type userType)
+    private readonly OAuthServerUserKey _userKey;
+
+    internal OAuthServerBuilder(IServiceCollection services, OpenIddictBuilder openIddict, Type userType, OAuthServerUserKey userKey)
     {
         Services = services;
         OpenIddict = openIddict;
         UserType = userType;
+        _userKey = userKey;
     }
 
     public IServiceCollection Services { get; }
 
-    /// <summary>The Identity user type passed to <c>AddOAuthServer</c>. Store packages read its key type from it.</summary>
+    /// <summary>
+    /// The Identity user type passed to <c>AddOAuthServer</c>. Store packages get its key type through
+    /// <see cref="AddStores"/> instead of reading it from this type.
+    /// </summary>
     public Type UserType { get; }
+
+    /// <summary>
+    /// Registers the stores the OAuth server reads and writes through. Store packages call this from their own
+    /// extension, for example <c>AddEntityFrameworkStores&lt;TContext&gt;()</c>. <paramref name="stores"/> gets the user
+    /// and key types the builder was created with.
+    /// </summary>
+    public OAuthServerBuilder AddStores(OAuthServerStores stores)
+    {
+        ArgumentNullException.ThrowIfNull(stores);
+        _userKey.AddStores(stores, this);
+        return this;
+    }
 
     /// <summary>The underlying OpenIddict builder, for settings this package does not cover.</summary>
     public OpenIddictBuilder OpenIddict { get; }
@@ -126,6 +144,10 @@ public static class OAuthServerServiceCollectionExtensions
     /// <see cref="OAuthServerOptions.Clients"/> is used, <c>SeedOAuthClientsAsync()</c> after migrations.
     /// Use it instead of <see cref="AddAuthEndpointsOpenIddict{TUser}"/>, once per host.
     /// </summary>
+    /// <remarks>
+    /// This overload finds the key type at runtime, which Native AOT does not support. Apps published with Native AOT
+    /// call <see cref="AddOAuthServer{TUser, TKey}"/>.
+    /// </remarks>
     /// <typeparam name="TUser">The Identity user type. It must derive from <c>IdentityUser&lt;TKey&gt;</c>.</typeparam>
     /// <returns>The builder, for <c>AddPrincipalFactory</c>, <c>AddDeveloperAppOwnerDisplay</c>, and OpenIddict settings.</returns>
     public static OAuthServerBuilder AddOAuthServer<TUser>(
@@ -134,16 +156,49 @@ public static class OAuthServerServiceCollectionExtensions
         where TUser : class
     {
         ArgumentNullException.ThrowIfNull(services);
+        EnsureNotRegistered(services);
+        return AddOAuthServerCore<TUser>(services, configure, OAuthServerUserKey.Find<TUser>(nameof(AddOAuthServer)));
+    }
+
+    /// <summary>
+    /// Same as <see cref="AddOAuthServer{TUser}"/>, with the user's key type given at compile time. The services and
+    /// stores closed over <typeparamref name="TKey"/> are then registered without <c>MakeGenericType</c>, so this overload
+    /// works in apps published with Native AOT. With EF Core storage, call
+    /// <c>modelBuilder.UseAuthEndpointsOpenIddict&lt;TUser, TKey&gt;()</c> in the DbContext.
+    /// </summary>
+    /// <typeparam name="TUser">The Identity user type.</typeparam>
+    /// <typeparam name="TKey">The key type of <typeparamref name="TUser"/>, for example <see cref="Guid"/> or <see cref="string"/>.</typeparam>
+    /// <returns>The builder, for <c>AddPrincipalFactory</c>, <c>AddDeveloperAppOwnerDisplay</c>, and OpenIddict settings.</returns>
+    public static OAuthServerBuilder AddOAuthServer<TUser, TKey>(
+        this IServiceCollection services,
+        Action<OAuthServerOptions>? configure = null)
+        where TUser : IdentityUser<TKey>
+        where TKey : IEquatable<TKey>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        EnsureNotRegistered(services);
+        return AddOAuthServerCore<TUser>(services, configure, new OAuthServerUserKey<TUser, TKey>());
+    }
+
+    private static void EnsureNotRegistered(IServiceCollection services)
+    {
         if (services.Any(descriptor => descriptor.ServiceType == typeof(OAuthServerMarker)))
         {
             throw new InvalidOperationException(
                 "The OAuth server is already registered. Call AddOAuthServer<TUser>() once, and not together with AddAuthEndpointsOpenIddict<TUser>().");
         }
+    }
 
+    private static OAuthServerBuilder AddOAuthServerCore<TUser>(
+        IServiceCollection services,
+        Action<OAuthServerOptions>? configure,
+        OAuthServerUserKey userKey)
+        where TUser : class
+    {
         // The consent and developer app routes require a signed-in user and a CSRF token for cookie callers.
         services.AddAuthorization();
         services.AddAntiforgery();
-        return services.AddAuthEndpointsOpenIddict<TUser>(configure);
+        return AddOpenIddictCore<TUser>(services, configure, userKey);
     }
 
     /// <summary>
@@ -152,6 +207,10 @@ public static class OAuthServerServiceCollectionExtensions
     /// With EF Core storage, call <c>modelBuilder.UseAuthEndpointsOpenIddict&lt;TUser&gt;()</c> in the DbContext. Call
     /// <c>app.MapAuthEndpointsOpenIddict()</c> after <c>UseAuthentication</c>.
     /// </summary>
+    /// <remarks>
+    /// This overload finds the key type at runtime, which Native AOT does not support. Apps published with Native AOT
+    /// call <see cref="AddAuthEndpointsOpenIddict{TUser, TKey}"/>.
+    /// </remarks>
     /// <typeparam name="TUser">
     /// The Identity user type. It must derive from <c>IdentityUser&lt;TKey&gt;</c>; the key type of the consent table comes from it.
     /// Also used to re-check the user on every code exchange and refresh.
@@ -162,8 +221,31 @@ public static class OAuthServerServiceCollectionExtensions
         where TUser : class
     {
         ArgumentNullException.ThrowIfNull(services);
-        // Fails here, at registration, when TUser is not an IdentityUser<TKey>.
-        var keyType = TypeHelper.FindKeyType(typeof(TUser));
+        return AddOpenIddictCore<TUser>(services, configure, OAuthServerUserKey.Find<TUser>(nameof(AddAuthEndpointsOpenIddict)));
+    }
+
+    /// <summary>
+    /// Same as <see cref="AddAuthEndpointsOpenIddict{TUser}"/>, with the user's key type given at compile time, so it works
+    /// in apps published with Native AOT.
+    /// </summary>
+    /// <typeparam name="TUser">The Identity user type. Used to re-check the user on every code exchange and refresh.</typeparam>
+    /// <typeparam name="TKey">The key type of <typeparamref name="TUser"/>, and of the consent and developer app tables.</typeparam>
+    public static OAuthServerBuilder AddAuthEndpointsOpenIddict<TUser, TKey>(
+        this IServiceCollection services,
+        Action<OAuthServerOptions>? configure = null)
+        where TUser : IdentityUser<TKey>
+        where TKey : IEquatable<TKey>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return AddOpenIddictCore<TUser>(services, configure, new OAuthServerUserKey<TUser, TKey>());
+    }
+
+    private static OAuthServerBuilder AddOpenIddictCore<TUser>(
+        IServiceCollection services,
+        Action<OAuthServerOptions>? configure,
+        OAuthServerUserKey userKey)
+        where TUser : class
+    {
         var optionsBuilder = services.AddOptions<OAuthServerOptions>();
         if (configure is not null)
         {
@@ -190,13 +272,8 @@ public static class OAuthServerServiceCollectionExtensions
         services.TryAddScoped<OAuthServerEventDispatcher>();
         // Stores come from a store package, for example AddEntityFrameworkStores<TContext>() from
         // AuthEndpoints.OpenIddict.EntityFrameworkCore. The services below read and write only through them.
-        services.TryAddScoped(typeof(IOAuthConsentService), typeof(OAuthConsentService<>).MakeGenericType(keyType));
-        services.TryAddScoped(typeof(IOAuthConnectedAppService), typeof(OAuthConnectedAppService<>).MakeGenericType(keyType));
-        var developerApps = typeof(OAuthDeveloperAppService<>).MakeGenericType(keyType);
-        services.TryAddScoped(developerApps);
-        services.TryAddScoped(typeof(IOAuthDeveloperAppService), provider => provider.GetRequiredService(developerApps));
-        services.TryAddScoped(typeof(IOAuthDeveloperAppGate), provider => provider.GetRequiredService(developerApps));
-        services.TryAddSingleton(typeof(IOAuthServerCleanup), typeof(OAuthServerCleanup<>).MakeGenericType(keyType));
+        // Consent, connected apps, developer apps, cleanup, and the map-time marker, closed over the user key type.
+        userKey.AddServices(services);
         services.TryAddSingleton<OAuthRegistrationRateLimiter>();
         // Token and revocation endpoint limit. Inert unless TokenRateLimit.Enabled or AddTokenRateLimiter.
         services.TryAddSingleton<OAuthTokenRateLimiter>();
@@ -211,7 +288,6 @@ public static class OAuthServerServiceCollectionExtensions
                 provider.GetRequiredService<IOptions<OAuthServerOptions>>().Value.ClientMetadataDocuments))
             // The default HttpClient logging writes request URLs. Keep fetches out of the logs.
             .RemoveAllLoggers();
-        services.TryAddSingleton(typeof(OAuthServerMarker), typeof(OAuthServerMarker<>).MakeGenericType(keyType));
         services.AddHostedService<OAuthServerCleanupService>();
         // An OAuth access token arrives in Authorization: Bearer, so RequireAntiforgery() lets it skip the CSRF check
         // like Identity bearer and JWT. Routes a token must never call use RequireAntiforgery(allowBearer: false).
@@ -395,7 +471,7 @@ public static class OAuthServerServiceCollectionExtensions
             })
             .PostConfigure(validation => validation.TokenValidationParameters.ClockSkew = TimeSpan.Zero);
 
-        return new OAuthServerBuilder(services, openIddict, typeof(TUser));
+        return new OAuthServerBuilder(services, openIddict, typeof(TUser), userKey);
     }
 
     private static Uri Relative(string path) => new(path.TrimStart('/'), UriKind.Relative);

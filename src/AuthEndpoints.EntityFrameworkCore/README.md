@@ -22,6 +22,13 @@ protected override void OnModelCreating(ModelBuilder builder)
 }
 ```
 
+For Native AOT, give the key type to `AddAuthEndpoints`. `AddEntityFrameworkStores` then registers `UserOnlyStore<AppUser, AppDbContext, Guid>` (or `UserStore` and `RoleStore` with roles) itself, instead of Identity's `AddEntityFrameworkStores`, which closes the store types by reflection:
+
+```cs
+builder.Services.AddAuthEndpoints<AppUser, Guid>()                        // or <AppUser, IdentityRole<Guid>, Guid> with roles
+    .AddEntityFrameworkStores<AppDbContext>();
+```
+
 To use other storage, skip this package and register your own `IUserStore<TUser>`, `IEmailCodeStore`, `IRefreshTokenStore` and `IActiveSessionStore`.
 
 Docs: https://authendpoints.harten.id

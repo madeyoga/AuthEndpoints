@@ -65,7 +65,7 @@ builder.Services.AddOAuthServer<AppUser>(options =>
 .BindConfiguration("OAuthServer"); // optional: appsettings values override the code above
 ```
 
-`TUser` is your Identity user type and must derive from `IdentityUser<TKey>`, as everywhere else in AuthEndpoints. The key type (`string`, `Guid`, …) is read from it.
+`TUser` is your Identity user type and must derive from `IdentityUser<TKey>`, as everywhere else in AuthEndpoints. The key type (`string`, `Guid`, …) is read from it at runtime. For Native AOT, name it instead: `AddOAuthServer<AppUser, Guid>(…)` and `modelBuilder.UseAuthEndpointsOpenIddict<AppUser, Guid>()` close every key-typed service, store and entity at compile time. Under Native AOT the `<TUser>` forms throw and name the overload to call.
 
 The app fails at startup when a required setting is missing: `Issuer`, `Audience`, `LoginUrl`, `ConsentUrl`, and exactly one certificate source. These are the settings only your app can decide. `Scopes` lists what clients may ask for.
 
@@ -107,7 +107,7 @@ Pass `userForeignKey: false` when the users table is in a different DbContext.
 | `IOAuthServerEventTransactions` | Optional. Holds [audit events](#audit-events) until the host's transaction commits. |
 | `IOAuthAuthorizationRefresher` | Optional. Reloads a grant after OpenIddict reports a concurrency failure. |
 
-To use other storage, skip the EF Core package, register OpenIddict's stores through `oauth.OpenIddict.AddCore(…)`, and register the AuthEndpoints ones yourself. Each method's XML docs say what must stay atomic, and `OAuthStoreLimits` holds the column lengths the server writes up to. A missing store fails `MapOAuthServer` with a message that names it. The [custom stores](https://authendpoints.harten.id/guides/custom-stores) guide lists every store and how to test one.
+To use other storage, skip the EF Core package, register OpenIddict's stores through `oauth.OpenIddict.AddCore(…)`, and register the AuthEndpoints ones yourself. A store package derives from `OAuthServerStores` and passes it to `oauth.AddStores(…)`; its `Register<TUser, TKey>` gets the key type, so it can close `IOAuthRequestStore<TKey>` and the others without reflection. Each method's XML docs say what must stay atomic, and `OAuthStoreLimits` holds the column lengths the server writes up to. A missing store fails `MapOAuthServer` with a message that names it. The [custom stores](https://authendpoints.harten.id/guides/custom-stores) guide lists every store and how to test one.
 
 ### 3. Map the routes
 
@@ -158,7 +158,7 @@ The recipe is a shortcut for these calls, which stay public for hosts that want 
 ```csharp
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery();
-builder.Services.AddAuthEndpointsOpenIddict<AppUser>(options => { … }).AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddAuthEndpointsOpenIddict<AppUser>(options => { … }).AddEntityFrameworkStores<AppDbContext>(); // or <AppUser, Guid> for Native AOT
 
 app.MapAuthEndpointsOpenIddict();        // authorize, plus registration and resource metadata when enabled
 app.MapOAuthConsentEndpoints();          // optional JSON consent API
