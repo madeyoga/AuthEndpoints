@@ -8,14 +8,14 @@
     <NoWarn>$(NoWarn);CS0618</NoWarn>
     <GeneratePackageOnBuild>False</GeneratePackageOnBuild>
     <Description>Auth library that provides a set of minimal api endpoints to handle authentication actions</Description>
-    <Version>4.3.0</Version>
+    <Version>5.0.0-preview.1</Version>
     <Authors>madeyoga</Authors>
     <Company>madeyoga</Company>
     <PackageProjectUrl>https://authendpoints.harten.id</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/madeyoga/AuthEndpoints</RepositoryUrl>
     <PackageTags>auth;endpoints;aspnetcore;jwt;passkey;webauthn;2fa;identity</PackageTags>
-    <PackageReleaseNotes>AuthEndpointsAntiforgeryOptions.BearerSchemes lists the bearer schemes that skip the RequireAntiforgery() CSRF check (default Identity.Bearer and Bearer, unchanged). RequireAntiforgery(allowBearer: false) requires the token from every caller. The authendpoints agent skill ships in the package under skills/authendpoints. Includes the 4.1.1 fix: password reset and email sign-in codes go only to the stored email address.</PackageReleaseNotes>
+    <PackageReleaseNotes>Preview of 5.0, which has breaking changes: see https://github.com/madeyoga/AuthEndpoints/blob/release/5.0/Documentation/content/1.getting-started/9.upgrading-to-5.md. AddAuthEndpoints&lt;TUser&gt;() is a builder and MapAuthEndpoints&lt;TUser&gt;(path, session) maps what it added. The 3.x facade, AddPasswordAuth/MapPasswordAuth, the legacy sign-in completers and IAccountSecurityEmailSender are removed. EF Core storage moved to the AuthEndpoints.EntityFrameworkCore package. The packages are trimmable and Native AOT compatible: the AddAuthEndpoints&lt;TUser, TKey&gt;() overloads take the key type, and the route bodies have source-generated JSON. Native AOT is optional.</PackageReleaseNotes>
     <AssemblyVersion></AssemblyVersion>
     <FileVersion></FileVersion>
     <PackageRequireLicenseAcceptance>False</PackageRequireLicenseAcceptance>

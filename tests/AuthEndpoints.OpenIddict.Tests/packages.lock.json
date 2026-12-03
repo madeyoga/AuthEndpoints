@@ -424,14 +424,14 @@
       "authendpoints.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints": "[4.3.0, )",
+          "AuthEndpoints": "[5.0.0-preview.1, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.2, )"
         }
       },
       "authendpoints.openiddict": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints": "[4.3.0, )",
+          "AuthEndpoints": "[5.0.0-preview.1, )",
           "OpenIddict.Core": "[7.7.2, )",
           "OpenIddict.Server.AspNetCore": "[7.7.2, )",
           "OpenIddict.Validation.AspNetCore": "[7.7.2, )",
@@ -441,7 +441,7 @@
       "authendpoints.openiddict.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints.OpenIddict": "[4.0.0-preview.5, )",
+          "AuthEndpoints.OpenIddict": "[5.0.0-preview.1, )",
           "OpenIddict.EntityFrameworkCore": "[7.7.2, )"
         }
       }
