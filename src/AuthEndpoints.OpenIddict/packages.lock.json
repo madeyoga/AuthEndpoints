@@ -147,6 +147,7 @@
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.2, )"
         }
       }
-    }
+    },
+    "net10.0/linux-x64": {}
   }
 }

@@ -1,4 +1,5 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.IdentityModel.Tokens.Jwt;
 using AuthEndpoints.Identity;
 using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -14,7 +15,7 @@ internal sealed class JwtEndpointsModule;
 
 public static class ServiceCollectionExtensions
 {
-    private static SimpleJwtBuilder AddSimpleJwtCore<TUser>(this IServiceCollection services, SimpleJwtOptions options)
+    private static SimpleJwtBuilder AddSimpleJwtCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services, SimpleJwtOptions options)
         where TUser : class
     {
         services.AddModule<JwtEndpointsModule>();
@@ -55,13 +56,13 @@ public static class ServiceCollectionExtensions
         return new SimpleJwtBuilder(identityUserType, typeof(TUser), services, options);
     }
 
-    public static SimpleJwtBuilder AddJwtEndpoints<TUser>(this IServiceCollection services)
+    public static SimpleJwtBuilder AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services)
         where TUser : class
     {
         return services.AddJwtEndpoints<TUser>(o => { }, o => { });
     }
 
-    public static SimpleJwtBuilder AddJwtEndpoints<TUser>(
+    public static SimpleJwtBuilder AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(
         this IServiceCollection services,
         Action<SimpleJwtOptions> setup,
         Action<JwtBearerOptions>? jwtSetup = null)

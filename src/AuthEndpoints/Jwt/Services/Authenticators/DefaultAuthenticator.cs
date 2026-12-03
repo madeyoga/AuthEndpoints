@@ -1,12 +1,14 @@
-﻿using AuthEndpoints.SignIn;
+﻿using System.Diagnostics.CodeAnalysis;
+using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Identity;
 
 namespace AuthEndpoints.Jwt;
 
+// The constructor annotation keeps the throwaway user PasswordHashTiming creates for unknown emails.
 /// <summary>
 /// Verifies email or username and password with lockout and confirmed-account checks.
 /// </summary>
-public class DefaultAuthenticator<TUser> : IAuthenticator<TUser>
+public class DefaultAuthenticator<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser> : IAuthenticator<TUser>
     where TUser : class
 {
     private readonly UserManager<TUser> _userManager;

@@ -72,6 +72,16 @@ public class UserIdHelperTests
         Assert.Equal(id, user.Id);
     }
 
+    // Only string and Guid keys can be chosen before CreateAsync, so SetUserId refuses others as CreateUserIdString does,
+    // instead of converting with a TypeConverter.
+    [Fact]
+    public void SetUserId_LongKey_ThrowsNotSupported()
+    {
+        var ex = Assert.Throws<NotSupportedException>(() => UserIdHelper.SetUserId(new IdentityUser<long>(), "42"));
+
+        Assert.Contains("string or Guid", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(typeof(NotAnIdentityUser), "NotAnIdentityUser")]
     [InlineData(typeof(string), "String")]
