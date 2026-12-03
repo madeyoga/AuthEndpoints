@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AuthEndpoints.Identity;
 using AuthEndpoints.Jwt;
 using Microsoft.AspNetCore.Http;
@@ -10,7 +11,7 @@ namespace AuthEndpoints.SignIn;
 /// Password sign-in used by parameterless password maps, by maps that name a session or completer,
 /// and by JWT <c>POST /create</c>. An explicit <c>PasswordLoginMode</c> stays on the 3.4.1 handlers.
 /// </summary>
-internal static class PasswordCompleterSignIn<TUser>
+internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>
     where TUser : class
 {
     public static async Task<IResult> Handle(

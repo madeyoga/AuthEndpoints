@@ -1,3 +1,5 @@
+using System.Data.Common;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace AuthEndpoints.EmailCode;
@@ -37,12 +39,17 @@ internal static class EmailCodeTransactionFailures
             return true;
         }
 
-        // 40001 is serialization_failure. 40P01 is deadlock_detected.
+        // 40001 is serialization_failure. 40P01 is deadlock_detected. SqlState is a DbException member, so no reflection.
         return name.Contains("Postgres", StringComparison.Ordinal)
-            && (PropertyEquals(exception, "SqlState", "40001")
-                || PropertyEquals(exception, "SqlState", "40P01"));
+            && exception is DbException { SqlState: "40001" or "40P01" };
     }
 
+    // SqlException.Number, MySqlException.Number and SqliteException.SqliteErrorCode are not on DbException, and this
+    // package does not reference the providers, so they are read by name.
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2075",
+        Justification = "If trimming removed the provider's property, the lookup finds nothing and the failure is not treated as a conflict: the write is not retried and the original exception surfaces, as for any other provider.")]
     private static bool PropertyEquals<T>(Exception exception, string name, T expected)
         where T : notnull
     {

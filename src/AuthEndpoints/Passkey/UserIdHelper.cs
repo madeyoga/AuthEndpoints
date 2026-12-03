@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using AuthEndpoints.Jwt;
 using Microsoft.AspNetCore.Identity;
 
@@ -20,28 +19,27 @@ internal static class UserIdHelper
             "so the user id can be chosen before CreateAsync.");
     }
 
+    /// <summary>
+    /// Sets the id <see cref="CreateUserIdString"/> chose. Only string and Guid keys get here, so Id is set directly,
+    /// without reflection or a TypeConverter (trimming, Native AOT).
+    /// </summary>
     public static void SetUserId<TUser>(TUser user, string userId)
         where TUser : class
     {
-        var identityUserType = TypeHelper.FindGenericBaseType(typeof(TUser), typeof(IdentityUser<>))
-            ?? throw TypeHelper.NotIdentityUser(typeof(TUser));
-
-        var keyType = identityUserType.GenericTypeArguments[0];
-        var idProperty = identityUserType.GetProperty(nameof(IdentityUser.Id))
-            ?? throw new InvalidOperationException("Could not find IdentityUser.Id property.");
-
-        object convertedId;
-        if (keyType == typeof(string))
+        switch (user)
         {
-            convertedId = userId;
+            case IdentityUser<string> stringKeyed:
+                stringKeyed.Id = userId;
+                break;
+            case IdentityUser<Guid> guidKeyed:
+                guidKeyed.Id = Guid.Parse(userId);
+                break;
+            default:
+                // Same refusal as CreateUserIdString: not an IdentityUser at all, or a key type that cannot be chosen first.
+                _ = TypeHelper.FindKeyType(typeof(TUser));
+                throw new NotSupportedException(
+                    "Passwordless passkey registration requires IdentityUser with a string or Guid key " +
+                    "so the user id can be chosen before CreateAsync.");
         }
-        else
-        {
-            var converter = TypeDescriptor.GetConverter(keyType);
-            convertedId = converter.ConvertFromInvariantString(userId)
-                ?? throw new InvalidOperationException($"Could not convert user id '{userId}' to {keyType}.");
-        }
-
-        idProperty.SetValue(user, convertedId);
     }
 }
