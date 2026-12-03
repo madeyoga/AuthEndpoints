@@ -23,6 +23,6 @@ The package follows the core's major version from this release on, so it goes fr
 
 ### Links
 
-- [AuthEndpoints 5.0.0-preview.1](/versions/v5.0.0-preview.1)
+- [AuthEndpoints 5.0.0-preview.1](/changelog)
 - [Compare](https://github.com/madeyoga/AuthEndpoints/compare/openiddict-v4.0.0-preview.6...openiddict-v5.0.0-preview.1)
 - [OAuth server docs](/modules/openiddict)

@@ -19,6 +19,6 @@ From 5.0 the provider packages are released on `oauth-v*` tags. 4.x released the
 
 ### Links
 
-- [AuthEndpoints 5.0.0-preview.1](/versions/v5.0.0-preview.1)
+- [AuthEndpoints 5.0.0-preview.1](/changelog)
 - [Compare](https://github.com/madeyoga/AuthEndpoints/compare/v4.0.1...oauth-v5.0.0-preview.1)
 - [External OAuth docs](/modules/external-oauth/)
