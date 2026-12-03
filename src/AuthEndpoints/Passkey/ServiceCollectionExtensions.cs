@@ -194,6 +194,7 @@ public static class ServiceCollectionExtensions
     {
         services.AddPasskeyEndpoints();
         services.AddPasskeySignUpEndpoints<TUser>();
+        ReAuthUserType.Add<TUser>(services);
         services.AddPasskeySignInEndpoints<TUser>();
         return services;
     }
