@@ -14,7 +14,7 @@ public class ExternalOAuthReferenceGuardTests
     [InlineData("3.0.0-preview.5")]
     [InlineData("4.0.0")]
     [InlineData("4.0.1")]
-    [InlineData("[4.0.0, 5.0.0)")]
+    [InlineData("4.*")]
     public void AE4000_rejects_a_reference_to_any_version(string version)
     {
         var project = WriteProject(
