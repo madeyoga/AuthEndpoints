@@ -37,6 +37,7 @@ public static class ServiceCollectionExtensions
         services.AddAccountAbuseRateLimiting();
         services.AddConfirmIdentityRateLimiting();
         services.AddReAuthScheme();
+        ReAuthUserType.Add<TUser>(services);
 
         services.AddAuthentication();
 

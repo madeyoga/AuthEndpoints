@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using AuthEndpoints.ReAuth;
 using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,7 @@ public static class AuthEndpointsIdentityServiceCollectionExtensions
         }
 
         services.AddSingleton<AuthEndpointsIdentityMarker<TUser>>();
+        ReAuthUserType.Add<TUser>(services);
         SignInCompleterRegistry.AddIdentityCompleters(services);
 
         var identityBuilder = services.AddIdentityApiEndpoints<TUser>(identity =>
