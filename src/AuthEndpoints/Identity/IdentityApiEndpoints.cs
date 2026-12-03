@@ -194,7 +194,7 @@ internal static class IdentityApiEndpoints<TUser>
     {
         var tokens = forgeryService.GetAndStoreTokens(context);
 
-        return Results.Ok(new { CsrfToken = tokens.RequestToken });
+        return Results.Ok(new CsrfTokenResponse(tokens.RequestToken));
     }
 
     public static async Task<Results<ContentHttpResult, UnauthorizedHttpResult, RedirectHttpResult>> ConfirmEmail(

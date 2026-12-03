@@ -47,7 +47,7 @@ internal static class ExternalAccountEndpoints<TUser>
         }
 
         var logins = await userManager.GetLoginsAsync(user);
-        return Results.Ok(logins.Select(l => new ExternalLoginListItem(l.LoginProvider, l.ProviderKey, l.ProviderDisplayName)));
+        return Results.Ok(logins.Select(l => new ExternalLoginListItem(l.LoginProvider, l.ProviderKey, l.ProviderDisplayName)).ToList());
     }
 
     public static async Task<IResult> StartLink(

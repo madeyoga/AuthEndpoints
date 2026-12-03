@@ -225,7 +225,7 @@ internal static class OAuthConnectedAppEndpoints
         HttpContext http, IOAuthConnectedAppService apps, IOptions<OAuthServerOptions> options, CancellationToken ct)
     {
         return UserId(http, options.Value) is { } userId
-            ? Results.Ok(await apps.ListAsync(userId, ct))
+            ? Results.Ok((await apps.ListAsync(userId, ct)).ToArray())
             : Results.Ok(Array.Empty<OAuthConnectedApp>());
     }
 

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Published with Native AOT by the .NET workflow's AOT job (.github/scripts/check-aot-warnings.sh), which fails on any
+    trim or AOT warning from AuthEndpoints code. Not in AuthEndpoints.sln and not run: EF Core needs a compiled model
+    under Native AOT, which is upstream (#409).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <!-- One warning per call site, not one per assembly, so the script can tell AuthEndpoints code from upstream. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.2" />
+    <!-- Patched native SQLite; the one EF Core Sqlite 10.0.2 brings has a known vulnerability (as in the test projects). -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AuthEndpoints\AuthEndpoints.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.EntityFrameworkCore\AuthEndpoints.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.External.OAuth\AuthEndpoints.External.OAuth.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.OAuth.GitHub\AuthEndpoints.OAuth.GitHub.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.OAuth.Google\AuthEndpoints.OAuth.Google.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.OpenIddict\AuthEndpoints.OpenIddict.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.OpenIddict.EntityFrameworkCore\AuthEndpoints.OpenIddict.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+</Project>

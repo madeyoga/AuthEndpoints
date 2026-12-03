@@ -65,3 +65,50 @@ jobs:
     - name: Test
       # console logger lists each test by name; MSBuild -v minimal keeps build noise down
       run: dotnet test AuthEndpoints.sln --no-build -v minimal --logger "console;verbosity=detailed"
+
+  # Native AOT: AuthEndpoints' own assemblies must publish without trim or AOT warnings (#409). EF Core and
+  # OpenIddict.EntityFrameworkCore still warn upstream; the script lists those and fails only on AuthEndpoints code.
+  aot:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.dotnet == 'true') }}
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Setup .NET
+      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68  # v6.0.0
+      with:
+        dotnet-version: 10.x
+    - name: Restore the Native AOT sample
+      run: dotnet restore tests/AuthEndpoints.AotSample/AuthEndpoints.AotSample.csproj --locked-mode
+    - name: Publish the Native AOT sample
+      shell: bash
+      run: dotnet publish tests/AuthEndpoints.AotSample/AuthEndpoints.AotSample.csproj --no-restore -c Release -o aot-publish 2>&1 | tee aot-publish.log
+    - name: Check that the publish compiled native code
+      run: file aot-publish/AuthEndpoints.AotSample | grep -q ELF
+    - name: Fail on trim or AOT warnings from AuthEndpoints
+      run: bash .github/scripts/check-aot-warnings.sh aot-publish.log
+
+  # The route bodies under Native AOT, where JSON has no reflection: the suites run with only the source-generated
+  # resolvers on the server (tests/Shared/SourceGeneratedJsonOnly.cs), so a body no context covers fails.
+  source-generated-json:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.dotnet == 'true') }}
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - name: Setup .NET
+      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68  # v6.0.0
+      with:
+        dotnet-version: 10.x
+    - name: Restore dependencies
+      run: dotnet restore AuthEndpoints.sln --locked-mode
+    - name: Build
+      run: dotnet build AuthEndpoints.sln --no-restore
+    - name: Test with source-generated JSON only
+      shell: bash
+      run: |
+        for project in AuthEndpoints.Tests AuthEndpoints.OpenIddict.Tests AuthEndpoints.External.OAuth.Tests; do
+          ASPNETCORE_HOSTINGSTARTUPASSEMBLIES="$project" dotnet test "tests/$project/$project.csproj" --no-build -v minimal
+        done

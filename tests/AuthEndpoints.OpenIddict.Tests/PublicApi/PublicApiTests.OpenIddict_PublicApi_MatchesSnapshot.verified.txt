@@ -595,6 +595,10 @@
         AuthorizationRevoked = 5,
         ClientRegistered = 6,
     }
+    public static class OAuthServerJson
+    {
+        public static System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver TypeInfoResolver { get; }
+    }
     public sealed class OAuthServerOptions
     {
         public OAuthServerOptions() { }
