@@ -38,7 +38,7 @@ Maintainers publish to NuGet by publishing a GitHub release. The tag prefix pick
 | Tag | Packages |
 | --- | --- |
 | `v<version>` | `AuthEndpoints`, `AuthEndpoints.EntityFrameworkCore` |
-| `external-oauth-v<version>` | `AuthEndpoints.External.OAuth`, `AuthEndpoints.OAuth.GitHub`, `AuthEndpoints.OAuth.Google` |
+| `oauth-v<version>` | `AuthEndpoints.OAuth.GitHub`, `AuthEndpoints.OAuth.Google` |
 | `openiddict-v<version>` | `AuthEndpoints.OpenIddict`, `AuthEndpoints.OpenIddict.EntityFrameworkCore` |
 
 - Set `<Version>` in each of those projects to the tag's version before you tag. The add-on packages in one family share a version.

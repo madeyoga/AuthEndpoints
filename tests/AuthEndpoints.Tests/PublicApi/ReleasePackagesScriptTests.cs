@@ -13,7 +13,6 @@ public class ReleasePackagesScriptTests
 
     private const string Core = "src/AuthEndpoints/AuthEndpoints.csproj";
     private const string EntityFrameworkCore = "src/AuthEndpoints.EntityFrameworkCore/AuthEndpoints.EntityFrameworkCore.csproj";
-    private const string ExternalShim = "src/AuthEndpoints.External.OAuth/AuthEndpoints.External.OAuth.csproj";
     private const string GitHub = "src/AuthEndpoints.OAuth.GitHub/AuthEndpoints.OAuth.GitHub.csproj";
     private const string Google = "src/AuthEndpoints.OAuth.Google/AuthEndpoints.OAuth.Google.csproj";
     private const string OpenIddict = "src/AuthEndpoints.OpenIddict/AuthEndpoints.OpenIddict.csproj";
@@ -22,7 +21,7 @@ public class ReleasePackagesScriptTests
     public static TheoryData<string, string[]> Families => new()
     {
         { "v", [Core, EntityFrameworkCore] },
-        { "external-oauth-v", [ExternalShim, GitHub, Google] },
+        { "oauth-v", [GitHub, Google] },
         { "openiddict-v", [OpenIddict, OpenIddictEntityFrameworkCore] },
     };
 
@@ -40,7 +39,8 @@ public class ReleasePackagesScriptTests
     [Theory]
     [InlineData("foo-v1.0.0", "no known prefix")]
     [InlineData("1.0.0", "no known prefix")]
-    [InlineData("oauth-v1.0.0", "no known prefix")]
+    // The provider family was external-oauth-v until 5.0, when the AuthEndpoints.External.OAuth shim was removed.
+    [InlineData("external-oauth-v1.0.0", "no known prefix")]
     [InlineData("v5.0", "does not end in a version")]
     [InlineData("v05.0.0", "does not end in a version")]
     [InlineData("v5.0.0+build.1", "does not end in a version")]
@@ -57,11 +57,10 @@ public class ReleasePackagesScriptTests
     [Fact]
     public void Tag_that_differs_from_Version_fails_and_names_every_project()
     {
-        var result = Run("external-oauth-v999.0.0", "false");
+        var result = Run("oauth-v999.0.0", "false");
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains($"{ExternalShim} has <Version>{Version(ExternalShim)}</Version>", result.Error);
-        Assert.Contains(GitHub, result.Error);
+        Assert.Contains($"{GitHub} has <Version>{Version(GitHub)}</Version>", result.Error);
         Assert.Contains(Google, result.Error);
         Assert.Empty(result.Output);
     }

@@ -6,7 +6,6 @@ updates:
     directories:
       - "/tests/AuthEndpoints.Tests"
       - "/tests/AuthEndpoints.External.OAuth.Tests"
-      - "/tests/AuthEndpoints.External.OAuth.ShimSmoke"
     schedule:
       interval: "weekly"
     rebase-strategy: auto

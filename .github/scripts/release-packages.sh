@@ -21,10 +21,9 @@ prerelease="$2"
 
 # Tag prefix -> projects. A new package goes in the family it ships with.
 case "$tag" in
-  external-oauth-v*)
-    version="${tag#external-oauth-v}"
+  oauth-v*)
+    version="${tag#oauth-v}"
     projects=(
-      src/AuthEndpoints.External.OAuth/AuthEndpoints.External.OAuth.csproj
       src/AuthEndpoints.OAuth.GitHub/AuthEndpoints.OAuth.GitHub.csproj
       src/AuthEndpoints.OAuth.Google/AuthEndpoints.OAuth.Google.csproj
     )
@@ -44,7 +43,7 @@ case "$tag" in
     )
     ;;
   *)
-    fail "Tag '$tag' has no known prefix. Use v<version> (AuthEndpoints, EntityFrameworkCore), external-oauth-v<version> (External.OAuth, OAuth.GitHub, OAuth.Google) or openiddict-v<version> (OpenIddict, OpenIddict.EntityFrameworkCore)."
+    fail "Tag '$tag' has no known prefix. Use v<version> (AuthEndpoints, EntityFrameworkCore), oauth-v<version> (OAuth.GitHub, OAuth.Google) or openiddict-v<version> (OpenIddict, OpenIddict.EntityFrameworkCore)."
     ;;
 esac
 
