@@ -26,7 +26,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AuthEndpoints\AuthEndpoints.csproj" />
     <ProjectReference Include="..\..\src\AuthEndpoints.EntityFrameworkCore\AuthEndpoints.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="..\..\src\AuthEndpoints.External.OAuth\AuthEndpoints.External.OAuth.csproj" />
     <ProjectReference Include="..\..\src\AuthEndpoints.OAuth.GitHub\AuthEndpoints.OAuth.GitHub.csproj" />
     <ProjectReference Include="..\..\src\AuthEndpoints.OAuth.Google\AuthEndpoints.OAuth.Google.csproj" />
     <ProjectReference Include="..\..\src\AuthEndpoints.OpenIddict\AuthEndpoints.OpenIddict.csproj" />

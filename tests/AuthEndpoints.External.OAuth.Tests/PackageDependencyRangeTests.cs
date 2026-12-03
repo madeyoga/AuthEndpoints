@@ -17,7 +17,6 @@ public class PackageDependencyRangeTests
 
         string[] projects =
         [
-            Path.Combine(root, "src", "AuthEndpoints.External.OAuth", "AuthEndpoints.External.OAuth.csproj"),
             Path.Combine(root, "src", "AuthEndpoints.OAuth.GitHub", "AuthEndpoints.OAuth.GitHub.csproj"),
             Path.Combine(root, "src", "AuthEndpoints.OAuth.Google", "AuthEndpoints.OAuth.Google.csproj"),
         ];
@@ -30,7 +29,7 @@ public class PackageDependencyRangeTests
 
         var expected = ExpectedCoreRange(root);
         var nupkgs = Directory.GetFiles(output, "*.nupkg");
-        Assert.Equal(3, nupkgs.Length);
+        Assert.Equal(2, nupkgs.Length);
 
         foreach (var nupkg in nupkgs)
         {

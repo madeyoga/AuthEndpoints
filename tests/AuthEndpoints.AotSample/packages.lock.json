@@ -280,12 +280,6 @@
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.2, )"
         }
       },
-      "authendpoints.external.oauth": {
-        "type": "Project",
-        "dependencies": {
-          "AuthEndpoints": "[4.3.0, )"
-        }
-      },
       "authendpoints.oauth.github": {
         "type": "Project",
         "dependencies": {
