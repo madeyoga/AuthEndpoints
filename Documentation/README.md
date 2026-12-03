@@ -10,12 +10,12 @@ When cutting a NuGet release, add a note under [`content/versions/<tag>.md`](con
 
 ### Package versions
 
-The tag prefix picks which packages a GitHub release publishes: `v*` for `AuthEndpoints` and `AuthEndpoints.EntityFrameworkCore`, `external-oauth-v*` for `AuthEndpoints.External.OAuth`, `AuthEndpoints.OAuth.GitHub` and `AuthEndpoints.OAuth.Google`, and `openiddict-v*` for `AuthEndpoints.OpenIddict` and `AuthEndpoints.OpenIddict.EntityFrameworkCore`. See [Releases in CONTRIBUTING.md](../CONTRIBUTING.md#releases).
+The tag prefix picks which packages a GitHub release publishes: `v*` for `AuthEndpoints` and `AuthEndpoints.EntityFrameworkCore`, `oauth-v*` for `AuthEndpoints.OAuth.GitHub` and `AuthEndpoints.OAuth.Google`, and `openiddict-v*` for `AuthEndpoints.OpenIddict` and `AuthEndpoints.OpenIddict.EntityFrameworkCore`. See [Releases in CONTRIBUTING.md](../CONTRIBUTING.md#releases).
 
 [![nuget](https://img.shields.io/nuget/v/AuthEndpoints?label=AuthEndpoints&logo=NuGet&style=flat-square)](https://www.nuget.org/packages/AuthEndpoints/)
-[![nuget](https://img.shields.io/nuget/v/AuthEndpoints.External.OAuth?label=External.OAuth&logo=NuGet&style=flat-square)](https://www.nuget.org/packages/AuthEndpoints.External.OAuth/)
+[![nuget](https://img.shields.io/nuget/v/AuthEndpoints.OAuth.GitHub?label=OAuth.GitHub&logo=NuGet&style=flat-square)](https://www.nuget.org/packages/AuthEndpoints.OAuth.GitHub/)
 
-Releases before 4.0 versioned External.OAuth on its own preview tags. Those notes stay in the changelog.
+Releases before 4.0 versioned External.OAuth on its own preview tags, and 4.x shipped the provider packages and the External.OAuth shim on `external-oauth-v*` tags. Those notes stay in the changelog.
 
 - Changelog `title` should name the package and version.
 - Set frontmatter `tag` to the GitHub release tag so the changelog links correctly.

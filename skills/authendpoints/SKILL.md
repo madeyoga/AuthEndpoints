@@ -24,9 +24,8 @@ Current packages:
 | `AuthEndpoints.EntityFrameworkCore` | 5.0.0-preview.1 | EF Core stores: `AddEntityFrameworkStores<TContext>()`, `UseEmailCodes`, `UseRefreshToken`, `UseActiveSessions`. Same version as `AuthEndpoints` |
 | `AuthEndpoints.OAuth.GitHub` | 5.0.0-preview.1 | Registers the GitHub handler. The host maps the routes. |
 | `AuthEndpoints.OAuth.Google` | 5.0.0-preview.1 | Registers the Google handler. The host maps the routes. |
-| `AuthEndpoints.External.OAuth` | 5.0.0-preview.1 | Forwarding shim. Remove the reference. |
 
-The provider packages depend on `AuthEndpoints` `[5.0.0-preview.1, 6.0.0)`. Previews install with `dotnet add package <id> --prerelease`. A reference to `AuthEndpoints.External.OAuth` below 4.0.0 fails the build with `AE4000`. The 4.0.1 and later shims warn `AE4001`.
+The provider packages depend on `AuthEndpoints` `[5.0.0-preview.1, 6.0.0)`. Previews install with `dotnet add package <id> --prerelease`. `AuthEndpoints.External.OAuth` is not a 5.0 package: any reference to it fails the build with `AE4000`, and removing the reference needs no code change.
 
 ## Choose the session
 
