@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.External.OAuth;
@@ -185,8 +186,21 @@ internal static class OAuthSignInMethodRegistration<TUser>
             ?? Activate(provider, descriptor.ImplementationType!);
     }
 
-    private static object Activate(IServiceProvider provider, Type type)
-        => ActivatorUtilities.CreateInstance(provider, type.IsGenericTypeDefinition ? type.MakeGenericType(typeof(TUser)) : type);
+    private static object Activate(
+        IServiceProvider provider,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type)
+        => ActivatorUtilities.CreateInstance(provider, type.IsGenericTypeDefinition ? Close(type) : type);
+
+    // The open generic is an ISignInCompleter<> registration, AuthEndpoints' built-in one or the host's. Without the wrapper,
+    // the container would close the same registration over the same TUser. It is internal to AuthEndpoints and may be
+    // registered after this call, so it can only be found at resolve time, and closed here.
+    [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+        Justification = "TUser is a reference type, so Native AOT shares the code of the closed type, as it does when the container closes an open generic registration.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2055:MakeGenericType",
+        Justification = "The open type comes from a ServiceDescriptor, which keeps its public constructors. ISignInCompleter<TUser> puts no annotations on TUser.")]
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
+    private static Type Close([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type openType)
+        => openType.MakeGenericType(typeof(TUser));
 }
 
 /// <summary>Finds sign-in completers registered after <c>AddOAuthServer</c>, whose cookies get no <c>amr</c>.</summary>
