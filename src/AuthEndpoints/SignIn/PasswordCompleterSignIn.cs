@@ -64,11 +64,7 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
 
         if (request is null || string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
         {
-            return Results.BadRequest(new
-            {
-                error = "invalid_request",
-                error_description = "The request is missing a required body username or password"
-            });
+            return Results.BadRequest(SimpleJwtInvalidRequestResponse.MissingCredentials);
         }
 
         var services = httpContext.RequestServices;

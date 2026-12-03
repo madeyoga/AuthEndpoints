@@ -31,6 +31,10 @@
         public static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapAuthEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string path, AuthEndpoints.AuthEndpointsSession session)
             where TUser :  class, new () { }
     }
+    public static class AuthEndpointsJson
+    {
+        public static System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver TypeInfoResolver { get; }
+    }
     public sealed class AuthEndpointsOptions
     {
         public AuthEndpointsOptions() { }

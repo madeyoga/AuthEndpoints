@@ -118,3 +118,6 @@ public sealed class TwoFactorStatusResponse
 
     public required int RecoveryCodesLeft { get; init; }
 }
+
+/// <summary>The body of <c>GET csrfToken</c>.</summary>
+internal sealed record CsrfTokenResponse(string? CsrfToken);

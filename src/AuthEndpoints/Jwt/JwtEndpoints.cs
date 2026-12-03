@@ -24,11 +24,7 @@ internal static class JwtEndpoints<TUser>
     {
         if (string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
         {
-            return Results.BadRequest(new
-            {
-                error = "invalid_request",
-                error_description = "The request is missing a required body username or password"
-            });
+            return Results.BadRequest(SimpleJwtInvalidRequestResponse.MissingCredentials);
         }
 
         var authenticationResult = await authenticator.AuthenticateAsync(request.Email, request.Password);
@@ -177,10 +173,7 @@ internal static class JwtEndpoints<TUser>
             });
         }
 
-        return Results.Ok(new
-        {
-            AccessToken = accessToken,
-        });
+        return Results.Ok(new SimpleJwtAccessTokenResponse(accessToken));
     }
 
     /// <summary>

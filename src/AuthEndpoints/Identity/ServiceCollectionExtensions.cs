@@ -102,6 +102,8 @@ public static class ServiceCollectionExtensions
         }
 
         services.AddSingleton<AccountAbuseRateLimitMarker>();
+        // MapConfirmEmailEndpoints needs only this call, so it also brings the routes' JSON metadata.
+        services.AddAuthEndpointsJson();
 
         services.AddRateLimiter(options =>
         {
