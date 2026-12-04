@@ -50,7 +50,14 @@ public static class ActiveSessionServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.TryAddSingleton<ActiveSessionValidationCache>();
-        services.TryAddScoped<ActiveSessionService>();
+        // The refresh-token store only holds rows when JWT is registered. A cookie-only app may not map that table, and an
+        // EF store throws when it is created without it, so it is resolved only with JWT.
+        services.TryAddScoped(sp => new ActiveSessionService(
+            sp.GetRequiredService<IActiveSessionStore>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IOptions<ActiveSessionOptions>>(),
+            sp.GetService<ActiveSessionValidationCache>(),
+            sp.GetService<AuthEndpointsFeatures>() is { Jwt: true } ? sp.GetService<IRefreshTokenStore>() : null));
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<CookieAuthenticationOptions>, ActiveSessionCookieEvents>());
         services.AddHostedService<ActiveSessionHostedService>();

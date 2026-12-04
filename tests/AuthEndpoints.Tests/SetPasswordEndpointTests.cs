@@ -194,6 +194,10 @@ public class SetPasswordEndpointTests
 
         Assert.Equal(HttpStatusCode.OK, (await host.GetAsync(actor, "/identity/manage/info")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.GetAsync(other, "/identity/manage/info")).StatusCode);
+
+        // The caller's ReAuth proof is renewed for the new stamp, so a second step-up route needs no new confirm.
+        var again = await host.PostAsync(actor, "/identity/manage/info", new { oldPassword = "Changed1!", newPassword = "Changed2!" }, csrf: true);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
     }
 
     [Fact]
