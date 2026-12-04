@@ -3,7 +3,7 @@ name: authendpoints
 description: "Wire AuthEndpoints in an ASP.NET Core host. AddAuthEndpoints returns a builder (AddPassword, AddPasskeys, AddEmailCode, AddJwt, AddIdentityBearer), and MapAuthEndpoints maps what was added under one prefix for one session. Covers JWT, Identity bearer, passkeys, CSRF, ReAuth, email code, GitHub or Google, active sessions, and composing building blocks. Use when the project references the AuthEndpoints package, the user asks for Identity auth API endpoints, or the task is login, register, session, or token flows for a first-party web or mobile client. Read this skill instead of decompiling the assembly or web-searching the API."
 license: MIT
 metadata:
-  version: "5.0.0-preview.1"
+  version: "5.0.0-preview.2"
 ---
 
 # Wire AuthEndpoints
@@ -20,12 +20,12 @@ Current packages:
 
 | Package | Version | Role |
 | --- | --- | --- |
-| `AuthEndpoints` | 5.0.0-preview.1 | Endpoints, the `AddAuthEndpoints` builder, and external OAuth types in namespace `AuthEndpoints.External.OAuth` |
-| `AuthEndpoints.EntityFrameworkCore` | 5.0.0-preview.1 | EF Core stores: `AddEntityFrameworkStores<TContext>()`, `UseEmailCodes`, `UseRefreshToken`, `UseActiveSessions`. Same version as `AuthEndpoints` |
+| `AuthEndpoints` | 5.0.0-preview.2 | Endpoints, the `AddAuthEndpoints` builder, and external OAuth types in namespace `AuthEndpoints.External.OAuth` |
+| `AuthEndpoints.EntityFrameworkCore` | 5.0.0-preview.2 | EF Core stores: `AddEntityFrameworkStores<TContext>()`, `UseEmailCodes`, `UseRefreshToken`, `UseActiveSessions`. Same version as `AuthEndpoints` |
 | `AuthEndpoints.OAuth.GitHub` | 5.0.0-preview.1 | Registers the GitHub handler. The host maps the routes. |
 | `AuthEndpoints.OAuth.Google` | 5.0.0-preview.1 | Registers the Google handler. The host maps the routes. |
 
-The provider packages depend on `AuthEndpoints` `[5.0.0-preview.1, 6.0.0)`. Previews install with `dotnet add package <id> --prerelease`. `AuthEndpoints.External.OAuth` is not a 5.0 package: any reference to it fails the build with `AE4000`, and removing the reference needs no code change.
+The provider packages depend on `AuthEndpoints` `[5.0.0-preview.1, 6.0.0)`, so they work with any later 5.x core. Previews install with `dotnet add package <id> --prerelease`. `AuthEndpoints.External.OAuth` is not a 5.0 package: any reference to it fails the build with `AE4000`, and removing the reference needs no code change.
 
 ## Choose the session
 

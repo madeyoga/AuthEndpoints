@@ -276,7 +276,7 @@
       "authendpoints.entityframeworkcore": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints": "[5.0.0-preview.1, )",
+          "AuthEndpoints": "[5.0.0-preview.2, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.2, )"
         }
       },
@@ -284,20 +284,20 @@
         "type": "Project",
         "dependencies": {
           "AspNet.Security.OAuth.GitHub": "[10.0.0, )",
-          "AuthEndpoints": "[5.0.0-preview.1, )"
+          "AuthEndpoints": "[5.0.0-preview.2, )"
         }
       },
       "authendpoints.oauth.google": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints": "[5.0.0-preview.1, )",
+          "AuthEndpoints": "[5.0.0-preview.2, )",
           "Microsoft.AspNetCore.Authentication.Google": "[10.0.2, )"
         }
       },
       "authendpoints.openiddict": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints": "[5.0.0-preview.1, )",
+          "AuthEndpoints": "[5.0.0-preview.2, )",
           "OpenIddict.Core": "[7.7.2, )",
           "OpenIddict.Server.AspNetCore": "[7.7.2, )",
           "OpenIddict.Validation.AspNetCore": "[7.7.2, )",

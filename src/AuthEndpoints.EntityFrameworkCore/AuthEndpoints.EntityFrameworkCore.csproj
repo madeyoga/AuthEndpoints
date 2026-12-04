@@ -7,7 +7,7 @@
     <PackageId>AuthEndpoints.EntityFrameworkCore</PackageId>
     <Description>EF Core storage for AuthEndpoints: the Identity EF stores, plus the email-code, refresh-token and active-session stores and their entity mappings. Call AddEntityFrameworkStores on the AddAuthEndpoints builder.</Description>
     <!-- Released with AuthEndpoints under the same v* tag, so it keeps the same version. -->
-    <Version>5.0.0-preview.1</Version>
+    <Version>5.0.0-preview.2</Version>
     <Authors>madeyoga</Authors>
     <Company>madeyoga</Company>
     <PackageProjectUrl>https://authendpoints.harten.id</PackageProjectUrl>
