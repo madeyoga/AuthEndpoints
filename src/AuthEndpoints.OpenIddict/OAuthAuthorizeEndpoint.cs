@@ -118,6 +118,14 @@ internal static class OAuthAuthorizeEndpoint<TKey>
 
         var result = await http.AuthenticateAsync(settings.AuthenticationScheme);
         var userId = result.Succeeded ? result.Principal?.FindFirst(settings.UserIdClaimType)?.Value : null;
+        // A session issued before the user's last security stamp change counts as signed out, even before the
+        // sign-in cookie's own stamp check would end it.
+        if (!string.IsNullOrEmpty(userId)
+            && !await OAuthSessionStamp.IsCurrentAsync(http.RequestServices, result.Principal, userId, cancellationToken))
+        {
+            userId = null;
+        }
+
         var promptNone = request.HasPromptValue(OpenIddictConstants.PromptValues.None);
         if (string.IsNullOrEmpty(userId))
         {
