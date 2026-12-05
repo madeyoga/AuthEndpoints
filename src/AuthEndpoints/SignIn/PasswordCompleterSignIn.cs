@@ -49,6 +49,12 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
         var password = await signInManager.CheckPasswordSignInAsync(user, login.Password, lockoutOnFailure: true);
         if (!password.Succeeded)
         {
+            if (password.IsLockedOut || password.IsNotAllowed)
+            {
+                // These results return before the hasher runs. Pay the same cost as a wrong password.
+                PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, login.Password);
+            }
+
             return InvalidCredentials();
         }
 
