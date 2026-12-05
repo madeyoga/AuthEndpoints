@@ -206,6 +206,9 @@ internal static class PasskeyEndpoints<TUser>
         var result = await userManager.RemovePasskeyAsync(user, credentialId);
         if (!result.Succeeded)
         {
+            // The store can delete the passkey before the user update fails on a concurrent change, such as another
+            // sign-in method being removed at the same time. Put it back so the account keeps a way to sign in.
+            await RestorePasskeyAsync(context, await userManager.GetUserIdAsync(user), passkey);
             return TypedResults.Problem(
                 detail: "The passkey could not be deleted.",
                 statusCode: StatusCodes.Status400BadRequest);
@@ -227,6 +230,18 @@ internal static class PasskeyEndpoints<TUser>
         }
 
         return TypedResults.Ok();
+    }
+
+    // Uses a new scope: the request's user entity is left modified by the failed update and would fail again.
+    private static async Task RestorePasskeyAsync(HttpContext context, string userId, UserPasskeyInfo passkey)
+    {
+        await using var scope = context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TUser>>();
+        if (await userManager.FindByIdAsync(userId) is { } user
+            && await userManager.GetPasskeyAsync(user, passkey.CredentialId) is null)
+        {
+            await userManager.AddOrUpdatePasskeyAsync(user, passkey);
+        }
     }
 
     public static async Task<Results<ContentHttpResult, ValidationProblem, ProblemHttpResult>> RegisterOptions(

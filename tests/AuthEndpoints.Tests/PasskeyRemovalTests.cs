@@ -4,6 +4,8 @@ using System.Text.Json;
 using AuthEndpoints.Identity;
 using AuthEndpoints.Passkey;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace AuthEndpoints.Tests;
 
@@ -185,6 +187,75 @@ public class PasskeyRemovalTests
         var passkeys = listDoc.RootElement.GetProperty("passkeys");
         Assert.Equal(1, passkeys.GetArrayLength());
         Assert.Equal(keptId, TestHelpers.TryGetString(passkeys[0], "credentialId", "CredentialId"));
+    }
+
+    [Fact]
+    public async Task Delete_Passkey_WhilePasswordIsRemovedConcurrently_KeepsASignInMethod()
+    {
+        await using var root = new TestWebApplicationFactory();
+        var hook = new ConcurrentUserChange();
+        using var factory = root.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton(hook);
+            services.AddScoped<IUserValidator<TestAppUser>, ConcurrentUserChangeValidator>();
+        }));
+        var email = $"pk-race-{Guid.NewGuid():N}@test.local";
+        using var client = TestHelpers.CreateClientWithCookies(factory);
+        var origin = client.BaseAddress!.GetLeftPart(UriPartial.Authority);
+        var authenticator = factory.Services.GetRequiredService<SoftwareWebAuthnAuthenticator>();
+        var credentialId = await RegisterPasskeyAsync(client, authenticator, origin, email);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            var added = await userManager.AddPasswordAsync((await userManager.FindByEmailAsync(email))!, TestHelpers.DefaultPassword);
+            Assert.True(added.Succeeded);
+        }
+
+        var reauth = await ConfirmWithPasskeyAsync(client, authenticator, origin);
+
+        // While the delete is in flight, after its policy check, another request removes the password.
+        hook.Arm(async () =>
+        {
+            using var scope = factory.Services.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            var removed = await userManager.RemovePasswordAsync((await userManager.FindByEmailAsync(email))!);
+            Assert.True(removed.Succeeded);
+        });
+        var delete = await TestHelpers.SendWithCsrfAsync(
+            client,
+            HttpMethod.Delete,
+            $"/account/passkeys/{credentialId}",
+            body: null,
+            reauth);
+        Assert.Equal(HttpStatusCode.BadRequest, delete.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            var user = (await userManager.FindByEmailAsync(email))!;
+            Assert.False(await userManager.HasPasswordAsync(user));
+            var passkeys = await userManager.GetPasskeysAsync(user);
+            Assert.Equal(credentialId, WebEncoders.Base64UrlEncode(Assert.Single(passkeys).CredentialId));
+        }
+    }
+
+    private sealed class ConcurrentUserChange
+    {
+        private Func<Task>? _next;
+
+        public void Arm(Func<Task> change) => _next = change;
+
+        public Task RunOnceAsync() => Interlocked.Exchange(ref _next, null)?.Invoke() ?? Task.CompletedTask;
+    }
+
+    // Runs inside UserManager's update, after the store call that removes the passkey and before the user row is saved.
+    private sealed class ConcurrentUserChangeValidator(ConcurrentUserChange hook) : IUserValidator<TestAppUser>
+    {
+        public async Task<IdentityResult> ValidateAsync(UserManager<TestAppUser> manager, TestAppUser user)
+        {
+            await hook.RunOnceAsync();
+            return IdentityResult.Success;
+        }
     }
 
     private static async Task<string> AddPasskeyAsync(
