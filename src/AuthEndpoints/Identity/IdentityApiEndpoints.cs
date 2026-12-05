@@ -230,6 +230,13 @@ internal static class IdentityApiEndpoints<TUser>
         }
         else
         {
+            // The address is also the sign-in name, so it must not already belong to another account. Lookups compare
+            // normalized values, so this also refuses an address that only normalizes to another account's.
+            if (await IsOwnedByAnotherUserAsync(userManager, user, changedEmail))
+            {
+                return ConfirmEmailFailure(redirect, isChangeEmail);
+            }
+
             // As with Identity UI, email and user name are one and the same. So when we update the email,
             // we need to update the user name.
             result = await userManager.ChangeEmailAsync(user, changedEmail, code);
@@ -251,6 +258,24 @@ internal static class IdentityApiEndpoints<TUser>
         }
 
         return TypedResults.Text("Thank you for confirming your email.");
+    }
+
+    private static async Task<bool> IsOwnedByAnotherUserAsync(UserManager<TUser> userManager, TUser user, string email)
+    {
+        var userId = await userManager.GetUserIdAsync(user);
+        foreach (var owner in new[]
+                 {
+                     userManager.SupportsUserEmail ? await userManager.FindByEmailAsync(email) : null,
+                     await userManager.FindByNameAsync(email),
+                 })
+        {
+            if (owner is not null && !string.Equals(await userManager.GetUserIdAsync(owner), userId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? TryResolveConfirmEmailRedirect(IServiceProvider sp, HttpContext context)
