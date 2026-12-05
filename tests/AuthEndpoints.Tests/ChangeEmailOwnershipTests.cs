@@ -25,6 +25,20 @@ public class ChangeEmailOwnershipTests : IClassFixture<TestWebApplicationFactory
         await AssertChangeRefusedAsync(other, otherEmail, victimEmail, victimEmail);
     }
 
+    [Fact]
+    public async Task ConfirmEmailChange_ToAnAddressThatNormalizesToAnotherAccounts_ChangesNothing()
+    {
+        // U+017F (long s) upper-cases to 'S', so this address normalizes the same as the victim's.
+        var local = $"s{Guid.NewGuid():N}";
+        var victimEmail = $"{local}@test.local";
+        var variant = $"ſ{local[1..]}@test.local";
+        var otherEmail = $"change-fold-{Guid.NewGuid():N}@test.local";
+        await TestHelpers.SeedUserAsync(_factory, victimEmail);
+        var other = await TestHelpers.SeedUserAsync(_factory, otherEmail);
+
+        await AssertChangeRefusedAsync(other, otherEmail, variant, victimEmail);
+    }
+
     private async Task AssertChangeRefusedAsync(TestAppUser other, string otherEmail, string changedEmail, string victimEmail)
     {
         var code = await TestHelpers.GenerateChangeEmailCodeAsync(_factory, other, changedEmail);
