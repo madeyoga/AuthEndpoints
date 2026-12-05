@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.Identity;
+using AuthEndpoints.ReAuth;
 using AuthEndpoints.SignIn;
 using SignInMethod = AuthEndpoints.SignInMethod;
 using Microsoft.AspNetCore.DataProtection;
@@ -200,12 +201,29 @@ internal static class PasskeyEndpoints<TUser>
             return PasskeyHttp.LastSignInMethodProblem();
         }
 
+        var reauthBefore = await ReAuthProofRenewal.CaptureAsync(context);
+        var stampBefore = userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
         var result = await userManager.RemovePasskeyAsync(user, credentialId);
         if (!result.Succeeded)
         {
             return TypedResults.Problem(
                 detail: "The passkey could not be deleted.",
                 statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // Identity does not rotate the stamp when a passkey is removed. Rotate it so sessions, refresh tokens and
+        // ReAuth proofs that may have come from that passkey end, as when a password or external login is removed.
+        if (userManager.SupportsUserSecurityStamp)
+        {
+            var stamp = await userManager.UpdateSecurityStampAsync(user);
+            if (!stamp.Succeeded)
+            {
+                return TypedResults.Problem(
+                    detail: "The passkey could not be deleted.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
         }
 
         return TypedResults.Ok();

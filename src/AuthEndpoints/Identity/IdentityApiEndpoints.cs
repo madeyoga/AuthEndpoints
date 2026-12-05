@@ -572,7 +572,7 @@ internal static class IdentityApiEndpoints<TUser>
                 return CreateValidationProblem(changePasswordResult);
             }
 
-            await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+            await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
         }
 
         if (!string.IsNullOrEmpty(infoRequest.NewEmail))
@@ -597,28 +597,6 @@ internal static class IdentityApiEndpoints<TUser>
         Email = userManager.SupportsUserEmail ? await userManager.GetEmailAsync(user) : null,
         IsEmailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user),
     };
-
-    /// <summary>
-    /// After a change that rotates the security stamp, keeps the caller's own application cookie and ReAuth proof valid.
-    /// Other sessions still end at their next security stamp check.
-    /// </summary>
-    private static async Task KeepCallerSignedInAsync(
-        HttpContext context,
-        IServiceProvider sp,
-        UserManager<TUser> userManager,
-        TUser user,
-        ReAuthProofRenewal.CapturedProof? reauthBefore,
-        string? stampBefore)
-    {
-        if (await SignInSchemes.IsAuthenticatedAsync(context, IdentityConstants.ApplicationScheme))
-        {
-            var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
-            signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
-            await signInManager.RefreshSignInAsync(user);
-        }
-
-        await ReAuthProofRenewal.RenewAsync(context, userManager, user, reauthBefore, stampBefore);
-    }
 
     private static async Task<string?> StampAsync(UserManager<TUser> userManager, TUser user) =>
         userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
@@ -663,7 +641,7 @@ internal static class IdentityApiEndpoints<TUser>
             return CreateValidationProblem(addPasswordResult);
         }
 
-        await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+        await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
 
         await AccountSecurityNotifications.NotifyAsync(
             sp, userManager, user, AccountSecurityEventKind.PasswordSet, context.RequestAborted);
@@ -711,7 +689,7 @@ internal static class IdentityApiEndpoints<TUser>
             return CreateValidationProblem(result);
         }
 
-        await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+        await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
 
         await AccountSecurityNotifications.NotifyAsync(
             sp, userManager, user, AccountSecurityEventKind.PasswordRemoved, context.RequestAborted);

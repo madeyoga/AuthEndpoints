@@ -63,6 +63,28 @@ internal static class ReAuthProofRenewal
         }
     }
 
+    /// <summary>
+    /// After a change that rotates the security stamp, keeps the caller's own application cookie and ReAuth proof valid.
+    /// Other sessions still end at their next security stamp check.
+    /// </summary>
+    public static async Task KeepCallerSignedInAsync<TUser>(
+        HttpContext context,
+        UserManager<TUser> userManager,
+        TUser user,
+        CapturedProof? captured,
+        string? stampBefore)
+        where TUser : class
+    {
+        if (await SignInSchemes.IsAuthenticatedAsync(context, IdentityConstants.ApplicationScheme))
+        {
+            var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
+            signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
+            await signInManager.RefreshSignInAsync(user);
+        }
+
+        await RenewAsync(context, userManager, user, captured, stampBefore);
+    }
+
     private static async Task<AuthenticateResult?> AuthenticateProofAsync(
         HttpContext context,
         IAuthenticationSchemeProvider schemes,

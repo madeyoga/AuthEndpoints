@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
+using AuthEndpoints.Identity;
 using AuthEndpoints.Passkey;
 using Microsoft.AspNetCore.Identity;
 
@@ -117,6 +119,112 @@ public class PasskeyRemovalTests
         Assert.True(delete.StatusCode == HttpStatusCode.OK, body);
     }
 
+    [Fact]
+    public async Task Delete_Passkey_RotatesStamp_EndingOtherCredentials_AndKeepsCallerSignedIn()
+    {
+        await using var factory = new TestWebApplicationFactory();
+        var email = $"pk-rotate-{Guid.NewGuid():N}@test.local";
+        using var owner = TestHelpers.CreateClientWithCookies(factory);
+        var origin = owner.BaseAddress!.GetLeftPart(UriPartial.Authority);
+        var authenticator = factory.Services.GetRequiredService<SoftwareWebAuthnAuthenticator>();
+        var removedId = await RegisterPasskeyAsync(owner, authenticator, origin, email);
+        var ownerReauth = await ConfirmWithPasskeyAsync(owner, authenticator, origin);
+        var keptId = await AddPasskeyAsync(owner, authenticator, origin, ownerReauth);
+
+        // A second device signs in with the passkey that is about to be removed and confirms its identity with it.
+        using var other = TestHelpers.CreateClientWithCookies(factory);
+        var otherLogin = await PasskeyLoginAsync(other, authenticator, origin, email, removedId, useCookies: true);
+        Assert.True(otherLogin.IsSuccessStatusCode, await otherLogin.Content.ReadAsStringAsync());
+        var otherReauth = await ConfirmWithPasskeyAsync(other, authenticator, origin, removedId);
+
+        // A third client holds a bearer refresh token from the same passkey.
+        using var bearer = TestHelpers.CreateClientWithCookies(factory);
+        var bearerLogin = await PasskeyLoginAsync(bearer, authenticator, origin, email, removedId, useCookies: false);
+        var bearerBody = await bearerLogin.Content.ReadAsStringAsync();
+        Assert.True(bearerLogin.StatusCode == HttpStatusCode.OK, bearerBody);
+        using var bearerDoc = JsonDocument.Parse(bearerBody);
+        var refreshToken = TestHelpers.TryGetString(bearerDoc.RootElement, "refreshToken", "RefreshToken");
+        Assert.False(string.IsNullOrEmpty(refreshToken));
+
+        string stampBefore;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            stampBefore = (await userManager.GetSecurityStampAsync((await userManager.FindByEmailAsync(email))!))!;
+        }
+
+        var delete = await TestHelpers.SendWithCsrfAsync(
+            owner,
+            HttpMethod.Delete,
+            $"/account/passkeys/{removedId}",
+            body: null,
+            ownerReauth);
+        Assert.True(delete.StatusCode == HttpStatusCode.OK, await delete.Content.ReadAsStringAsync());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            var stampAfter = await userManager.GetSecurityStampAsync((await userManager.FindByEmailAsync(email))!);
+            Assert.NotEqual(stampBefore, stampAfter);
+        }
+
+        var refresh = await bearer.PostAsJsonAsync("/identity/bearer/refresh", new { refreshToken });
+        Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
+
+        var otherStepUp = await TestHelpers.PostWithCsrfAsync(other, "/account/passkeys/creationOptions", new { }, otherReauth);
+        Assert.Equal(HttpStatusCode.Forbidden, otherStepUp.StatusCode);
+
+        // The caller stays signed in, and its proof comes back renewed for the new stamp.
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/identity/manage/info")).StatusCode);
+        Assert.True(delete.Headers.TryGetValues(AuthEndpointsConstants.ReAuthHeaderName, out var renewed));
+        var ownerStepUp = await TestHelpers.PostWithCsrfAsync(owner, "/account/passkeys/creationOptions", new { }, renewed!.Single());
+        Assert.Equal(HttpStatusCode.OK, ownerStepUp.StatusCode);
+
+        var list = await owner.GetAsync("/account/passkeys/");
+        using var listDoc = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+        var passkeys = listDoc.RootElement.GetProperty("passkeys");
+        Assert.Equal(1, passkeys.GetArrayLength());
+        Assert.Equal(keptId, TestHelpers.TryGetString(passkeys[0], "credentialId", "CredentialId"));
+    }
+
+    private static async Task<string> AddPasskeyAsync(
+        HttpClient client,
+        SoftwareWebAuthnAuthenticator authenticator,
+        string origin,
+        string reauth)
+    {
+        var options = await TestHelpers.PostWithCsrfAsync(client, "/account/passkeys/creationOptions", new { }, reauth);
+        var optionsBody = await options.Content.ReadAsStringAsync();
+        Assert.True(options.StatusCode == HttpStatusCode.OK, optionsBody);
+        var add = await TestHelpers.PostWithCsrfAsync(
+            client,
+            "/account/passkeys/",
+            new { credentialJson = authenticator.CreateAttestation(optionsBody, origin), name = "Second" },
+            reauth);
+        var addBody = await add.Content.ReadAsStringAsync();
+        Assert.True(add.StatusCode == HttpStatusCode.OK, addBody);
+        using var doc = JsonDocument.Parse(addBody);
+        return TestHelpers.TryGetString(doc.RootElement, "credentialId", "CredentialId")!;
+    }
+
+    private static async Task<HttpResponseMessage> PasskeyLoginAsync(
+        HttpClient client,
+        SoftwareWebAuthnAuthenticator authenticator,
+        string origin,
+        string email,
+        string credentialId,
+        bool useCookies)
+    {
+        var options = await TestHelpers.PostWithCsrfAsync(client, "/account/passkeys/requestOptions", new { email });
+        var optionsBody = await options.Content.ReadAsStringAsync();
+        Assert.True(options.StatusCode == HttpStatusCode.OK, optionsBody);
+        var assertion = authenticator.CreateAssertion(optionsBody, origin, credentialId);
+        return await TestHelpers.PostWithCsrfAsync(
+            client,
+            useCookies ? "/account/passkeys/login?useCookies=true" : "/account/passkeys/login",
+            new { credentialJson = assertion });
+    }
+
     private static async Task<string> RegisterPasskeyAsync(
         HttpClient client,
         SoftwareWebAuthnAuthenticator authenticator,
@@ -148,12 +256,13 @@ public class PasskeyRemovalTests
     private static async Task<string> ConfirmWithPasskeyAsync(
         HttpClient client,
         SoftwareWebAuthnAuthenticator authenticator,
-        string origin)
+        string origin,
+        string? credentialId = null)
     {
         var options = await TestHelpers.PostWithCsrfAsync(client, "/identity/confirmIdentity/passkeyOptions", new { });
         var optionsBody = await options.Content.ReadAsStringAsync();
         Assert.True(options.StatusCode == HttpStatusCode.OK, optionsBody);
-        var credentialJson = authenticator.CreateAssertion(optionsBody, origin);
+        var credentialJson = authenticator.CreateAssertion(optionsBody, origin, credentialId);
         return await TestHelpers.ConfirmIdentityAsync(client, new { credentialJson });
     }
 }
