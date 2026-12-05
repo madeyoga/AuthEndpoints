@@ -91,6 +91,27 @@ public class OAuthFlowTests : IClassFixture<OAuthFlowTests.Host>
     }
 
     [Fact]
+    public async Task Cross_site_navigation_to_link_start_is_refused_without_step_up()
+    {
+        var client = CreateClient();
+        await client.PostAsJsonAsync("/test/user", new { email = "link-xsite@example.com", password = "Passw0rd", emailConfirmed = true });
+        await client.PostAsync("/test/signin?email=link-xsite@example.com", null);
+        _factory.Services.GetRequiredService<CapturedChallenge>().Properties = null;
+
+        // A forced top-level navigation from another site carries the session cookie (SameSite=Lax) but neither the
+        // SameSite=Strict ReAuth cookie nor the X-AuthEndpoints-Reauth header.
+        var request = new HttpRequestMessage(HttpMethod.Get, "/auth/external/link/Fake");
+        request.Headers.Remove("Origin");
+        request.Headers.TryAddWithoutValidation("Origin", "https://attacker.invalid");
+        request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+        request.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "navigate");
+        var start = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, start.StatusCode);
+        Assert.Null(_factory.Services.GetRequiredService<CapturedChallenge>().Properties);
+    }
+
+    [Fact]
     public async Task Link_callback_rejects_a_planted_external_cookie()
     {
         var client = CreateClient();
