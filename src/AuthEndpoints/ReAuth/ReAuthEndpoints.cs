@@ -49,10 +49,12 @@ internal static class ReAuthEndpoints<TUser>
             emailCode = await EmailCodeReAuthGate.IsAvailableAsync(userManager, user, options);
         }
 
+        // Recovery codes are a second factor: they prove nothing while two-factor authentication is off.
+        var twoFactorEnabled = await userManager.GetTwoFactorEnabledAsync(user);
         return TypedResults.Ok(new AuthMethodsResponse(
             Password: await userManager.HasPasswordAsync(user),
-            Authenticator: await userManager.GetTwoFactorEnabledAsync(user),
-            RecoveryCodes: recoveryCodesLeft > 0,
+            Authenticator: twoFactorEnabled,
+            RecoveryCodes: twoFactorEnabled && recoveryCodesLeft > 0,
             Passkeys: passkeyCount > 0,
             PasskeyCount: passkeyCount,
             EmailCode: emailCode));
@@ -157,6 +159,11 @@ internal static class ReAuthEndpoints<TUser>
         }
         else if (!string.IsNullOrEmpty(request.TwoFactorRecoveryCode))
         {
+            if (!await userManager.GetTwoFactorEnabledAsync(user))
+            {
+                return TypedResults.Unauthorized();
+            }
+
             var redeemResult = await userManager.RedeemTwoFactorRecoveryCodeAsync(user, request.TwoFactorRecoveryCode);
             valid = redeemResult.Succeeded;
             await CountTwoFactorAttemptAsync(userManager, user, valid);
