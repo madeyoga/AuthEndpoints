@@ -103,6 +103,12 @@ internal static class IdentityApiEndpoints<TUser>
         var isPersistent = (useCookies == true) && (useSessionCookies != true);
         signInManager.AuthenticationScheme = useCookieScheme ? IdentityConstants.ApplicationScheme : IdentityConstants.BearerScheme;
 
+        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
+        if (string.IsNullOrEmpty(login.Email) || string.IsNullOrEmpty(login.Password))
+        {
+            return CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult.Failed);
+        }
+
         var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
 
         if (result.RequiresTwoFactor)
@@ -132,6 +138,12 @@ internal static class IdentityApiEndpoints<TUser>
 
         var isPersistent = useSessionCookies == false;
         signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
+
+        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
+        if (string.IsNullOrEmpty(login.Email) || string.IsNullOrEmpty(login.Password))
+        {
+            return CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult.Failed);
+        }
 
         var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
 
@@ -408,6 +420,14 @@ internal static class IdentityApiEndpoints<TUser>
         ([FromBody] PasswordResetRequest resetRequest, [FromServices] IServiceProvider sp)
     {
         var userManager = sp.GetRequiredService<UserManager<TUser>>();
+
+        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
+        if (string.IsNullOrEmpty(resetRequest.Email)
+            || string.IsNullOrEmpty(resetRequest.ResetCode)
+            || string.IsNullOrEmpty(resetRequest.NewPassword))
+        {
+            return CreateValidationProblem(IdentityResult.Failed(userManager.ErrorDescriber.InvalidToken()));
+        }
 
         var user = await userManager.FindByEmailAsync(resetRequest.Email);
 

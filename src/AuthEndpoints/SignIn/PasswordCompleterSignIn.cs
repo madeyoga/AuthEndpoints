@@ -32,6 +32,13 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
         var services = httpContext.RequestServices;
         var userManager = services.GetRequiredService<UserManager<TUser>>();
         var signInManager = services.GetRequiredService<SignInManager<TUser>>();
+        // A null password can arrive despite `required`. Treat it like an unknown account, before any lookup.
+        if (string.IsNullOrEmpty(login.Password))
+        {
+            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, login.Password);
+            return InvalidCredentials();
+        }
+
         var user = await userManager.FindByNameAsync(login.Email);
         if (user is null)
         {
