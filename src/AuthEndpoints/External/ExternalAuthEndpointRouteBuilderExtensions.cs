@@ -186,6 +186,10 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
                         context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<TUser>>(),
                         registered))
                 .RequireAuthEndpointsUser()
+                // Linking adds a sign-in method, so it needs a recent step-up like other credential changes.
+                // The callback cannot require it: the provider redirect is cross-site and the SameSite=Strict
+                // ReAuth cookie is not sent. The challenge's XsrfId ties the callback to this start instead.
+                .RequireReauth()
                 .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
                 .WithSummary($"Start linking the {scheme} account.")
                 .WithName($"ExternalStartLink-{scheme}");

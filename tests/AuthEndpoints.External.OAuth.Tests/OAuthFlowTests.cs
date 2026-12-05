@@ -67,12 +67,27 @@ public class OAuthFlowTests : IClassFixture<OAuthFlowTests.Host>
         var created = await client.PostAsJsonAsync("/test/user", new { email = "link@example.com", password = "Passw0rd", emailConfirmed = true });
         var body = await created.Content.ReadFromJsonAsync<IdBody>();
         await client.PostAsync("/test/signin?email=link@example.com", null);
+        await client.PostAsync("/test/reauth", null);
 
         var start = await client.GetAsync("/auth/external/link/Fake");
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
 
         var challenge = await client.GetFromJsonAsync<ChallengeBody>("/test/challenge");
         Assert.Equal(body!.Id, challenge!.Xsrf);
+    }
+
+    [Fact]
+    public async Task Link_start_requires_reauth_and_issues_no_challenge_without_it()
+    {
+        var client = CreateClient();
+        await client.PostAsJsonAsync("/test/user", new { email = "link-noreauth@example.com", password = "Passw0rd", emailConfirmed = true });
+        await client.PostAsync("/test/signin?email=link-noreauth@example.com", null);
+        _factory.Services.GetRequiredService<CapturedChallenge>().Properties = null;
+
+        var start = await client.GetAsync("/auth/external/link/Fake");
+
+        Assert.Equal(HttpStatusCode.Forbidden, start.StatusCode);
+        Assert.Null(_factory.Services.GetRequiredService<CapturedChallenge>().Properties);
     }
 
     [Fact]
