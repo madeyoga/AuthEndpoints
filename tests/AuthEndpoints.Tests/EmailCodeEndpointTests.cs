@@ -618,6 +618,52 @@ public partial class EmailCodeEndpointTests
     }
 
     [Fact]
+    public async Task AllowSignUp_CodeSentToOneAddress_DoesNotCreateAnAccountForAnotherThatNormalizesTheSame()
+    {
+        await using var host = await EmailCodeHost.StartAsync(options => options.AllowSignUp = true);
+        // U+017F (long s) upper-cases to 'S': a different mailbox whose normalized email equals the ASCII one.
+        var local = $"s{Guid.NewGuid():N}";
+        var ascii = $"{local}@test.local";
+        var variant = $"\u017F{local[1..]}@test.local";
+
+        await PostAsync(host.Client, "/identity/emailCode/send", new { email = variant });
+        var code = MailFor(host.Mail, variant).Body;
+
+        var verify = await PostAsync(host.Client, "/identity/emailCode/verify", new { email = ascii, code });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, verify.StatusCode);
+        Assert.Equal(0, await CountUsersAsync(host.App, ascii));
+    }
+
+    [Fact]
+    public async Task AllowSignUp_CodeSentToOneAddress_DoesNotSignInAnAccountRegisteredUnderAVariant()
+    {
+        await using var host = await EmailCodeHost.StartAsync(options => options.AllowSignUp = true);
+        var id = Guid.NewGuid().ToString("N")[..8];
+        // Final sigma and sigma upper-case to the same letter.
+        var sentTo = $"victim{id}@\u03B2\u03B9\u03BF\u03C2.test";
+        var registered = $"victim{id}@\u03B2\u03B9\u03BF\u03C3.test";
+
+        await PostAsync(host.Client, "/identity/emailCode/send", new { email = sentTo });
+        var code = MailFor(host.Mail, sentTo).Body;
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            userManager.Options.User.AllowedUserNameCharacters = string.Empty;
+            var created = await userManager.CreateAsync(
+                new TestAppUser { UserName = registered, Email = registered, EmailConfirmed = true },
+                TestHelpers.DefaultPassword);
+            Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(error => error.Description)));
+        }
+
+        foreach (var email in new[] { registered, sentTo })
+        {
+            var verify = await PostAsync(host.Client, "/identity/emailCode/verify", new { email, code });
+            Assert.Equal(HttpStatusCode.Unauthorized, verify.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task AllowSignUp_ParallelVerifiesCreateOneUser()
     {
         await using var host = await EmailCodeHost.StartAsync(options => options.AllowSignUp = true);
