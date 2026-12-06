@@ -239,6 +239,48 @@ public class PasskeyRemovalTests
         }
     }
 
+    [Fact]
+    public async Task Delete_Passkey_WhileTheSamePasskeyIsRemovedConcurrently_DoesNotBringItBack()
+    {
+        await using var root = new TestWebApplicationFactory();
+        var hook = new ConcurrentUserChange();
+        using var factory = root.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton(hook);
+            services.AddScoped<IUserValidator<TestAppUser>, ConcurrentUserChangeValidator>();
+        }));
+        var email = $"pk-double-{Guid.NewGuid():N}@test.local";
+        using var client = TestHelpers.CreateClientWithCookies(factory);
+        var origin = client.BaseAddress!.GetLeftPart(UriPartial.Authority);
+        var authenticator = factory.Services.GetRequiredService<SoftwareWebAuthnAuthenticator>();
+        var removedId = await RegisterPasskeyAsync(client, authenticator, origin, email);
+        var reauth = await ConfirmWithPasskeyAsync(client, authenticator, origin);
+        var keptId = await AddPasskeyAsync(client, authenticator, origin, reauth);
+
+        // While this delete is in flight, a second delete of the same passkey (a double submit) completes.
+        hook.Arm(async () =>
+        {
+            using var scope = factory.Services.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            var removed = await userManager.RemovePasskeyAsync(
+                (await userManager.FindByEmailAsync(email))!,
+                WebEncoders.Base64UrlDecode(removedId));
+            Assert.True(removed.Succeeded);
+        });
+        var delete = await TestHelpers.SendWithCsrfAsync(
+            client,
+            HttpMethod.Delete,
+            $"/account/passkeys/{removedId}",
+            body: null,
+            reauth);
+        Assert.Equal(HttpStatusCode.BadRequest, delete.StatusCode);
+
+        using var check = factory.Services.CreateScope();
+        var users = check.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+        var passkeys = await users.GetPasskeysAsync((await users.FindByEmailAsync(email))!);
+        Assert.Equal(keptId, WebEncoders.Base64UrlEncode(Assert.Single(passkeys).CredentialId));
+    }
+
     private sealed class ConcurrentUserChange
     {
         private Func<Task>? _next;

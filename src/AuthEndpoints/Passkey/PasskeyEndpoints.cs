@@ -207,7 +207,8 @@ internal static class PasskeyEndpoints<TUser>
         if (!result.Succeeded)
         {
             // The store can delete the passkey before the user update fails on a concurrent change, such as another
-            // sign-in method being removed at the same time. Put it back so the account keeps a way to sign in.
+            // sign-in method being removed at the same time. If that left the account with no way to sign in, put
+            // the passkey back. Otherwise leave it removed: another request may have removed it legitimately.
             await RestorePasskeyAsync(context, await userManager.GetUserIdAsync(user), passkey);
             return TypedResults.Problem(
                 detail: "The passkey could not be deleted.",
@@ -238,7 +239,8 @@ internal static class PasskeyEndpoints<TUser>
         await using var scope = context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TUser>>();
         if (await userManager.FindByIdAsync(userId) is { } user
-            && await userManager.GetPasskeyAsync(user, passkey.CredentialId) is null)
+            && await userManager.GetPasskeyAsync(user, passkey.CredentialId) is null
+            && !SignInMethodPolicy.HasAny(await SignInFactsAsync(userManager, user, context)))
         {
             await userManager.AddOrUpdatePasskeyAsync(user, passkey);
         }
@@ -425,6 +427,12 @@ internal static class PasskeyEndpoints<TUser>
         UserManager<TUser> userManager,
         TUser user,
         HttpContext httpContext)
+        => SignInMethodPolicy.CanRemove(await SignInFactsAsync(userManager, user, httpContext), SignInMethod.Passkey);
+
+    private static async Task<SignInMethodFacts> SignInFactsAsync(
+        UserManager<TUser> userManager,
+        TUser user,
+        HttpContext httpContext)
     {
         var hasPassword = userManager.SupportsUserPassword && await userManager.HasPasswordAsync(user);
         var externalLoginCount = 0;
@@ -435,13 +443,11 @@ internal static class PasskeyEndpoints<TUser>
 
         var passkeyCount = (await userManager.GetPasskeysAsync(user)).Count;
         var emailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user);
-        return SignInMethodPolicy.CanRemove(
-            new SignInMethodFacts(
-                hasPassword,
-                passkeyCount,
-                externalLoginCount,
-                EmailCodeSignInMap.IsMapped(httpContext.RequestServices),
-                emailConfirmed),
-            SignInMethod.Passkey);
+        return new SignInMethodFacts(
+            hasPassword,
+            passkeyCount,
+            externalLoginCount,
+            EmailCodeSignInMap.IsMapped(httpContext.RequestServices),
+            emailConfirmed);
     }
 }
