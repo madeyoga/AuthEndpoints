@@ -149,7 +149,7 @@ internal sealed class ActiveSessionStore<TContext> : IActiveSessionStore
     public Task<int> DeleteEndedAsync(DateTime now, CancellationToken cancellationToken)
     {
         return Sessions
-            .Where(s => s.RevokedAt != null || s.ExpiresAt <= now)
+            .Where(s => s.ExpiresAt <= now)
             .ExecuteDeleteAsync(cancellationToken);
     }
 

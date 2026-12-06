@@ -79,6 +79,12 @@ public class CookieOnlyActiveSessionTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.SendWithCookieAsync(legacy, legacyCookie)).StatusCode);
         var remaining = await owner.GetFromJsonAsync<List<ActiveSessionInfo>>("/identity/sessions");
         Assert.True(Assert.Single(remaining!).Current);
+
+        // The cleanup job keeps the revoked record until it expires, so a replay after it runs is still refused.
+        await host.CleanupAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await host.SendWithCookieAsync(legacy, legacyCookie)).StatusCode);
+        remaining = await owner.GetFromJsonAsync<List<ActiveSessionInfo>>("/identity/sessions");
+        Assert.True(Assert.Single(remaining!).Current);
     }
 
     private sealed class CookieOnlyDbContext(DbContextOptions<CookieOnlyDbContext> options)
@@ -147,6 +153,12 @@ public class CookieOnlyActiveSessionTests
         {
             var response = await client.PostAsJsonAsync("/identity/login", new { email, password = Password });
             Assert.True(response.IsSuccessStatusCode, $"Login failed: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        }
+
+        public async Task CleanupAsync()
+        {
+            using var scope = _app.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<ActiveSessionService>().CleanupAsync();
         }
 
         public HttpClient CreateRawClient()
