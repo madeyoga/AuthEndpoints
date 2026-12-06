@@ -331,7 +331,7 @@ internal sealed class InMemoryActiveSessionStore : IActiveSessionStore
     {
         lock (_gate)
         {
-            return Task.FromResult(_rows.RemoveAll(s => s.RevokedAt is not null || s.ExpiresAt <= now));
+            return Task.FromResult(_rows.RemoveAll(s => s.ExpiresAt <= now));
         }
     }
 

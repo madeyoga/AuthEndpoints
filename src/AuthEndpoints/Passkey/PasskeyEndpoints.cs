@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.Identity;
+using AuthEndpoints.ReAuth;
 using AuthEndpoints.SignIn;
 using SignInMethod = AuthEndpoints.SignInMethod;
 using Microsoft.AspNetCore.DataProtection;
@@ -200,15 +201,49 @@ internal static class PasskeyEndpoints<TUser>
             return PasskeyHttp.LastSignInMethodProblem();
         }
 
+        var reauthBefore = await ReAuthProofRenewal.CaptureAsync(context);
+        var stampBefore = userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
         var result = await userManager.RemovePasskeyAsync(user, credentialId);
         if (!result.Succeeded)
         {
+            // The store can delete the passkey before the user update fails on a concurrent change, such as another
+            // sign-in method being removed at the same time. If that left the account with no way to sign in, put
+            // the passkey back. Otherwise leave it removed: another request may have removed it legitimately.
+            await RestorePasskeyAsync(context, await userManager.GetUserIdAsync(user), passkey);
             return TypedResults.Problem(
                 detail: "The passkey could not be deleted.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        // Identity does not rotate the stamp when a passkey is removed. Rotate it so sessions, refresh tokens and
+        // ReAuth proofs that may have come from that passkey end, as when a password or external login is removed.
+        if (userManager.SupportsUserSecurityStamp)
+        {
+            var stamp = await userManager.UpdateSecurityStampAsync(user);
+            if (!stamp.Succeeded)
+            {
+                return TypedResults.Problem(
+                    detail: "The passkey could not be deleted.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
+        }
+
         return TypedResults.Ok();
+    }
+
+    // Uses a new scope: the request's user entity is left modified by the failed update and would fail again.
+    private static async Task RestorePasskeyAsync(HttpContext context, string userId, UserPasskeyInfo passkey)
+    {
+        await using var scope = context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TUser>>();
+        if (await userManager.FindByIdAsync(userId) is { } user
+            && await userManager.GetPasskeyAsync(user, passkey.CredentialId) is null
+            && !SignInMethodPolicy.HasAny(await SignInFactsAsync(userManager, user, context)))
+        {
+            await userManager.AddOrUpdatePasskeyAsync(user, passkey);
+        }
     }
 
     public static async Task<Results<ContentHttpResult, ValidationProblem, ProblemHttpResult>> RegisterOptions(
@@ -392,6 +427,12 @@ internal static class PasskeyEndpoints<TUser>
         UserManager<TUser> userManager,
         TUser user,
         HttpContext httpContext)
+        => SignInMethodPolicy.CanRemove(await SignInFactsAsync(userManager, user, httpContext), SignInMethod.Passkey);
+
+    private static async Task<SignInMethodFacts> SignInFactsAsync(
+        UserManager<TUser> userManager,
+        TUser user,
+        HttpContext httpContext)
     {
         var hasPassword = userManager.SupportsUserPassword && await userManager.HasPasswordAsync(user);
         var externalLoginCount = 0;
@@ -402,13 +443,11 @@ internal static class PasskeyEndpoints<TUser>
 
         var passkeyCount = (await userManager.GetPasskeysAsync(user)).Count;
         var emailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user);
-        return SignInMethodPolicy.CanRemove(
-            new SignInMethodFacts(
-                hasPassword,
-                passkeyCount,
-                externalLoginCount,
-                EmailCodeSignInMap.IsMapped(httpContext.RequestServices),
-                emailConfirmed),
-            SignInMethod.Passkey);
+        return new SignInMethodFacts(
+            hasPassword,
+            passkeyCount,
+            externalLoginCount,
+            EmailCodeSignInMap.IsMapped(httpContext.RequestServices),
+            emailConfirmed);
     }
 }

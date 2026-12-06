@@ -177,7 +177,7 @@ public class ActiveSessionTests
     }
 
     [Fact]
-    public async Task Cleanup_DeletesRevokedAndExpiredSessions()
+    public async Task Cleanup_DeletesExpiredSessions_AndKeepsRevokedOnesUntilTheyExpire()
     {
         await using var host = await CookieHost.StartAsync(revalidation: TimeSpan.Zero);
         var email = Email();
@@ -196,17 +196,23 @@ public class ActiveSessionTests
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
         }
 
-        Assert.Equal(2, await ActiveSessionHostedService.CleanupOnceAsync(host.App.Services));
+        Assert.Equal(1, await ActiveSessionHostedService.CleanupOnceAsync(host.App.Services));
 
         using (var scope = host.App.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ActiveSessionsDbContext>();
             var ids = await db.Set<ActiveSession>().Select(s => s.Id).ToListAsync();
-            Assert.Single(ids);
-            Assert.DoesNotContain(revokedId, ids);
+            Assert.Equal(2, ids.Count);
+            Assert.Contains(revokedId, ids);
             Assert.DoesNotContain(expiredId, ids);
+
+            // Once the revoked session reaches its own expiry, the next cleanup removes it too.
+            await db.Set<ActiveSession>().Where(s => s.Id == revokedId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
         }
 
+        Assert.Equal(1, await ActiveSessionHostedService.CleanupOnceAsync(host.App.Services));
+        Assert.Single(await host.ListAsync(keep));
         Assert.Equal(HttpStatusCode.OK, (await host.GetAsync(keep, "/identity/manage/info")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.GetAsync(expired, "/identity/manage/info")).StatusCode);
     }

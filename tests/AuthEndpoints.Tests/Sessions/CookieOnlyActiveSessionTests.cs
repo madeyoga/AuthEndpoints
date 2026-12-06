@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AuthEndpoints.Sessions;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
@@ -12,6 +14,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.Tests.Sessions;
 
@@ -46,6 +49,41 @@ public class CookieOnlyActiveSessionTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await laptop.GetAsync("/identity/sessions")).StatusCode);
         var remaining = await phone.GetFromJsonAsync<List<ActiveSessionInfo>>("/identity/sessions");
+        Assert.True(Assert.Single(remaining!).Current);
+    }
+
+    [Fact]
+    public async Task RevokedAdoptedSession_IsNotRecreatedByReplayingTheOriginalCookie()
+    {
+        await using var host = await CookieOnlyHost.StartAsync();
+        var email = $"cookie-adopt-{Guid.NewGuid():N}@test.local";
+        await host.SeedAsync(email);
+
+        // A cookie issued before active sessions were turned on carries no session id.
+        var legacyCookie = await host.CookieWithoutSessionAsync(email);
+        using var legacy = host.CreateRawClient();
+        Assert.Equal(HttpStatusCode.OK, (await host.SendWithCookieAsync(legacy, legacyCookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await host.SendWithCookieAsync(legacy, legacyCookie)).StatusCode);
+
+        using var owner = host.CreateClient();
+        await host.SignInAsync(owner, email);
+        var listed = await owner.GetFromJsonAsync<List<ActiveSessionInfo>>("/identity/sessions");
+        Assert.Equal(2, listed!.Count);
+
+        var confirm = await host.PostWithCsrfAsync(owner, "/identity/confirmIdentity", new { password = Password });
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        var revoked = await host.PostWithCsrfAsync(owner, "/identity/sessions/revokeOthers", new { });
+        Assert.True(revoked.IsSuccessStatusCode, await revoked.Content.ReadAsStringAsync());
+
+        // Replaying the original, id-less cookie must not adopt a new session.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await host.SendWithCookieAsync(legacy, legacyCookie)).StatusCode);
+        var remaining = await owner.GetFromJsonAsync<List<ActiveSessionInfo>>("/identity/sessions");
+        Assert.True(Assert.Single(remaining!).Current);
+
+        // The cleanup job keeps the revoked record until it expires, so a replay after it runs is still refused.
+        await host.CleanupAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await host.SendWithCookieAsync(legacy, legacyCookie)).StatusCode);
+        remaining = await owner.GetFromJsonAsync<List<ActiveSessionInfo>>("/identity/sessions");
         Assert.True(Assert.Single(remaining!).Current);
     }
 
@@ -115,6 +153,39 @@ public class CookieOnlyActiveSessionTests
         {
             var response = await client.PostAsJsonAsync("/identity/login", new { email, password = Password });
             Assert.True(response.IsSuccessStatusCode, $"Login failed: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        }
+
+        public async Task CleanupAsync()
+        {
+            using var scope = _app.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<ActiveSessionService>().CleanupAsync();
+        }
+
+        public HttpClient CreateRawClient()
+        {
+            var server = _app.GetTestServer();
+            return new HttpClient(server.CreateHandler()) { BaseAddress = server.BaseAddress };
+        }
+
+        public async Task<string> CookieWithoutSessionAsync(string email)
+        {
+            using var scope = _app.Services.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            var claims = scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<TestAppUser>>();
+            var principal = await claims.CreateAsync((await users.FindByEmailAsync(email))!);
+            var cookie = scope.ServiceProvider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+                .Get(IdentityConstants.ApplicationScheme);
+            var now = DateTimeOffset.UtcNow;
+            var properties = new AuthenticationProperties { IssuedUtc = now, ExpiresUtc = now.AddDays(14) };
+            var ticket = new AuthenticationTicket(principal, properties, IdentityConstants.ApplicationScheme);
+            return $"{cookie.Cookie.Name}={cookie.TicketDataFormat.Protect(ticket)}";
+        }
+
+        public async Task<HttpResponseMessage> SendWithCookieAsync(HttpClient client, string cookie)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/identity/manage/info");
+            request.Headers.Add("Cookie", cookie);
+            return await client.SendAsync(request);
         }
 
         public async Task<HttpResponseMessage> PostWithCsrfAsync(HttpClient client, string url, object body)

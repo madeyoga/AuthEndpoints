@@ -271,6 +271,7 @@ public static class OAuthServerServiceCollectionExtensions
         services.AddOAuthServerJson();
         services.TryAddScoped<IOAuthPrincipalFactory, UserIdOAuthPrincipalFactory>();
         services.TryAddScoped<IOAuthUserValidator, IdentityOAuthUserValidator<TUser>>();
+        services.TryAddScoped<IOAuthSessionStampCheck, IdentityOAuthSessionStampCheck<TUser>>();
         services.TryAddScoped<IOAuthUserProfiles, IdentityOAuthUserProfiles<TUser>>();
         services.TryAddScoped<IOAuthUserRoles, IdentityOAuthUserRoles<TUser>>();
         services.TryAddScoped<IOAuthScopeDescriptions, OptionsOAuthScopeDescriptions>();

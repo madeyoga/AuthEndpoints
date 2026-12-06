@@ -44,6 +44,12 @@ public class DefaultAuthenticator<[DynamicallyAccessedMembers(DynamicallyAccesse
         var result = await _signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
         if (!result.Succeeded)
         {
+            if (result.IsLockedOut || result.IsNotAllowed)
+            {
+                // These results return before the hasher runs. Pay the same cost as a wrong password.
+                PasswordHashTiming<TUser>.VerifyUnknownUser(_userManager.PasswordHasher, password);
+            }
+
             return invalid;
         }
 

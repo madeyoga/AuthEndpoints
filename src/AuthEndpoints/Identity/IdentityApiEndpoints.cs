@@ -103,6 +103,12 @@ internal static class IdentityApiEndpoints<TUser>
         var isPersistent = (useCookies == true) && (useSessionCookies != true);
         signInManager.AuthenticationScheme = useCookieScheme ? IdentityConstants.ApplicationScheme : IdentityConstants.BearerScheme;
 
+        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
+        if (string.IsNullOrEmpty(login.Email) || string.IsNullOrEmpty(login.Password))
+        {
+            return CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult.Failed);
+        }
+
         var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
 
         if (result.RequiresTwoFactor)
@@ -132,6 +138,12 @@ internal static class IdentityApiEndpoints<TUser>
 
         var isPersistent = useSessionCookies == false;
         signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
+
+        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
+        if (string.IsNullOrEmpty(login.Email) || string.IsNullOrEmpty(login.Password))
+        {
+            return CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult.Failed);
+        }
 
         var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
 
@@ -230,13 +242,23 @@ internal static class IdentityApiEndpoints<TUser>
         }
         else
         {
-            // As with Identity UI, email and user name are one and the same. So when we update the email,
-            // we need to update the user name.
-            result = await userManager.ChangeEmailAsync(user, changedEmail, code);
-
-            if (result.Succeeded)
+            // The address is also the sign-in name, so it must not already belong to another account. Lookups compare
+            // normalized values, so this also refuses an address that only normalizes to another account's.
+            if (await IsOwnedByAnotherUserAsync(userManager, user, changedEmail))
             {
-                result = await userManager.SetUserNameAsync(user, changedEmail);
+                return ConfirmEmailFailure(redirect, isChangeEmail);
+            }
+
+            // As with Identity UI, email and user name are one and the same. Set the user name on the entity first,
+            // without saving, so ChangeEmailAsync validates both and saves them in one update: they change together
+            // or not at all.
+            var userStore = sp.GetRequiredService<IUserStore<TUser>>();
+            var previousUserName = await userManager.GetUserNameAsync(user);
+            await userStore.SetUserNameAsync(user, changedEmail, context.RequestAborted);
+            result = await userManager.ChangeEmailAsync(user, changedEmail, code);
+            if (!result.Succeeded)
+            {
+                await userStore.SetUserNameAsync(user, previousUserName, context.RequestAborted);
             }
         }
 
@@ -251,6 +273,24 @@ internal static class IdentityApiEndpoints<TUser>
         }
 
         return TypedResults.Text("Thank you for confirming your email.");
+    }
+
+    private static async Task<bool> IsOwnedByAnotherUserAsync(UserManager<TUser> userManager, TUser user, string email)
+    {
+        var userId = await userManager.GetUserIdAsync(user);
+        foreach (var owner in new[]
+                 {
+                     userManager.SupportsUserEmail ? await userManager.FindByEmailAsync(email) : null,
+                     await userManager.FindByNameAsync(email),
+                 })
+        {
+            if (owner is not null && !string.Equals(await userManager.GetUserIdAsync(owner), userId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? TryResolveConfirmEmailRedirect(IServiceProvider sp, HttpContext context)
@@ -383,6 +423,14 @@ internal static class IdentityApiEndpoints<TUser>
         ([FromBody] PasswordResetRequest resetRequest, [FromServices] IServiceProvider sp)
     {
         var userManager = sp.GetRequiredService<UserManager<TUser>>();
+
+        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
+        if (string.IsNullOrEmpty(resetRequest.Email)
+            || string.IsNullOrEmpty(resetRequest.ResetCode)
+            || string.IsNullOrEmpty(resetRequest.NewPassword))
+        {
+            return CreateValidationProblem(IdentityResult.Failed(userManager.ErrorDescriber.InvalidToken()));
+        }
 
         var user = await userManager.FindByEmailAsync(resetRequest.Email);
 
@@ -572,7 +620,7 @@ internal static class IdentityApiEndpoints<TUser>
                 return CreateValidationProblem(changePasswordResult);
             }
 
-            await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+            await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
         }
 
         if (!string.IsNullOrEmpty(infoRequest.NewEmail))
@@ -597,28 +645,6 @@ internal static class IdentityApiEndpoints<TUser>
         Email = userManager.SupportsUserEmail ? await userManager.GetEmailAsync(user) : null,
         IsEmailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user),
     };
-
-    /// <summary>
-    /// After a change that rotates the security stamp, keeps the caller's own application cookie and ReAuth proof valid.
-    /// Other sessions still end at their next security stamp check.
-    /// </summary>
-    private static async Task KeepCallerSignedInAsync(
-        HttpContext context,
-        IServiceProvider sp,
-        UserManager<TUser> userManager,
-        TUser user,
-        ReAuthProofRenewal.CapturedProof? reauthBefore,
-        string? stampBefore)
-    {
-        if (await SignInSchemes.IsAuthenticatedAsync(context, IdentityConstants.ApplicationScheme))
-        {
-            var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
-            signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
-            await signInManager.RefreshSignInAsync(user);
-        }
-
-        await ReAuthProofRenewal.RenewAsync(context, userManager, user, reauthBefore, stampBefore);
-    }
 
     private static async Task<string?> StampAsync(UserManager<TUser> userManager, TUser user) =>
         userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
@@ -663,7 +689,7 @@ internal static class IdentityApiEndpoints<TUser>
             return CreateValidationProblem(addPasswordResult);
         }
 
-        await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+        await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
 
         await AccountSecurityNotifications.NotifyAsync(
             sp, userManager, user, AccountSecurityEventKind.PasswordSet, context.RequestAborted);
@@ -711,7 +737,7 @@ internal static class IdentityApiEndpoints<TUser>
             return CreateValidationProblem(result);
         }
 
-        await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+        await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
 
         await AccountSecurityNotifications.NotifyAsync(
             sp, userManager, user, AccountSecurityEventKind.PasswordRemoved, context.RequestAborted);

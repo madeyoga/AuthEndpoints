@@ -196,18 +196,21 @@ public abstract class ActiveSessionStoreContract : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DeleteEnded_RemovesRevokedAndExpiredOnly()
+    public async Task DeleteEnded_RemovesExpiredOnly_AndKeepsRevokedUntilTheyExpire()
     {
         var store = await NewStoreAsync();
         await store.TryCreateAsync(Session("active", "user"), default);
         await store.TryCreateAsync(Session("expired", "user", expiresAt: Now), default);
         await store.TryCreateAsync(Session("revoked", "user"), default);
-        await store.RevokeAsync(["revoked"], Now, default);
+        await store.TryCreateAsync(Session("revoked-expired", "user", expiresAt: Now), default);
+        await store.RevokeAsync(["revoked", "revoked-expired"], Now, default);
 
         Assert.Equal(2, await store.DeleteEndedAsync(Now, default));
         Assert.NotNull(await store.FindAsync("active", default));
         Assert.Null(await store.FindAsync("expired", default));
-        Assert.Null(await store.FindAsync("revoked", default));
+        Assert.Null(await store.FindAsync("revoked-expired", default));
+        // A revoked record stays until it expires: it is what refuses a replayed cookie that maps to it.
+        Assert.NotNull((await store.FindAsync("revoked", default))!.RevokedAt);
     }
 
     protected static ActiveSession Session(string id, string userId, string stamp = "stamp", DateTime? expiresAt = null) => new()

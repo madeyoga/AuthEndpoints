@@ -356,8 +356,12 @@ internal static class EmailCodeEndpoints<TUser>
             return ResolvedUser.Found(bound);
         }
 
-        var signupEmail = proof.IsToken ? row.SignupEmail?.Trim() : proof.Email;
-        if (!options.AllowSignUp || !SignupEmailMatches(userManager, signupEmail, row.EmailHash))
+        // A sign-up code proves the address it was sent to, not every address that normalizes the same.
+        var sentTo = row.SignupEmail?.Trim();
+        var signupEmail = proof.IsToken ? sentTo : proof.Email;
+        if (!options.AllowSignUp
+            || !SignupEmailMatches(userManager, signupEmail, row.EmailHash)
+            || !SameMailbox(signupEmail, sentTo))
         {
             return await RejectUnknownAsync(store, row, proof, logger, hashPrefix, cancellationToken);
         }
@@ -368,7 +372,8 @@ internal static class EmailCodeEndpoints<TUser>
             return ResolvedUser.Signup(signupEmail!);
         }
 
-        if (!await EmailHashMatchesAsync(userManager, existing, row.EmailHash))
+        if (!await EmailHashMatchesAsync(userManager, existing, row.EmailHash)
+            || !SameMailbox(await userManager.GetEmailAsync(existing), sentTo))
         {
             await store.TryConsumeAsync(row, cancellationToken);
             EmailCodeLog.VerifyFailed(
@@ -570,6 +575,28 @@ internal static class EmailCodeEndpoints<TUser>
         var current = await userManager.GetEmailAsync(user);
         return current is not null
             && string.Equals(EmailHash(userManager, current), emailHash, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether two addresses name the same mailbox: equal except for ASCII letter case. Other characters must match
+    /// exactly, since lookup normalization can fold distinct non-ASCII addresses together.
+    /// </summary>
+    private static bool SameMailbox(string? a, string? b)
+    {
+        if (a is null || b is null || a.Length != b.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Length; i++)
+        {
+            if (a[i] != b[i] && !(char.IsAscii(a[i]) && char.IsAscii(b[i]) && char.ToLowerInvariant(a[i]) == char.ToLowerInvariant(b[i])))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool SignupEmailMatches(UserManager<TUser> userManager, string? email, string emailHash)

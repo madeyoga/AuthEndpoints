@@ -44,6 +44,10 @@ public interface IActiveSessionStore
     /// <summary>Returns the ids of the user's sessions that are not revoked, expired or not.</summary>
     Task<IReadOnlyList<string>> ListUnrevokedIdsAsync(string userId, CancellationToken cancellationToken);
 
-    /// <summary>Deletes the sessions that are revoked, or expire at or before <paramref name="now"/>, and returns how many.</summary>
+    /// <summary>
+    /// Deletes the sessions that expire at or before <paramref name="now"/>, revoked or not, and returns how many.
+    /// Keep a revoked session until it expires: its record is what refuses a cookie that maps to it, such as one
+    /// adopted from before active sessions were turned on.
+    /// </summary>
     Task<int> DeleteEndedAsync(DateTime now, CancellationToken cancellationToken);
 }

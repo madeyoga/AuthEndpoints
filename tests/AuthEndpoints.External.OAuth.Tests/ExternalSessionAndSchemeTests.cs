@@ -172,7 +172,8 @@ public class ExternalSessionAndSchemeTests
         var callback = FindEndpoint(app, "GET /auth/external/link/CookieScheme/callback");
         foreach (var endpoint in new[] { list, link, callback })
         {
-            var schemes = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single().AuthenticationSchemes!;
+            // The link start also carries the ReAuth policy, which names no schemes.
+            var schemes = endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Single(data => data.AuthenticationSchemes is not null).AuthenticationSchemes!;
             Assert.Contains(IdentityConstants.ApplicationScheme, schemes, StringComparison.Ordinal);
             Assert.DoesNotContain("Custom", schemes.Split(','), StringComparer.Ordinal);
         }

@@ -180,6 +180,12 @@ internal sealed class OAuthConsentService<TKey>(
 
         var http = httpContextAccessor.HttpContext
             ?? throw new InvalidOperationException("ApproveAsync must run inside an HTTP request.");
+        // A session issued before the last security stamp change may not create a grant. The request is left as is.
+        if (!await OAuthSessionStamp.IsCurrentAsync(http.RequestServices, http.User, userId, cancellationToken))
+        {
+            return OAuthConsentResult.NotFound;
+        }
+
         var pending = await WithScopeDetailsAsync(await ToPendingAsync(loaded, userId, cancellationToken), cancellationToken);
         var principal = await createPrincipal(new OAuthPrincipalContext(http, userId, pending));
         if (principal is null)
