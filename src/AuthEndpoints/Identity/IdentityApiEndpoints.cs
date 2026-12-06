@@ -249,13 +249,16 @@ internal static class IdentityApiEndpoints<TUser>
                 return ConfirmEmailFailure(redirect, isChangeEmail);
             }
 
-            // As with Identity UI, email and user name are one and the same. So when we update the email,
-            // we need to update the user name.
+            // As with Identity UI, email and user name are one and the same. Set the user name on the entity first,
+            // without saving, so ChangeEmailAsync validates both and saves them in one update: they change together
+            // or not at all.
+            var userStore = sp.GetRequiredService<IUserStore<TUser>>();
+            var previousUserName = await userManager.GetUserNameAsync(user);
+            await userStore.SetUserNameAsync(user, changedEmail, context.RequestAborted);
             result = await userManager.ChangeEmailAsync(user, changedEmail, code);
-
-            if (result.Succeeded)
+            if (!result.Succeeded)
             {
-                result = await userManager.SetUserNameAsync(user, changedEmail);
+                await userStore.SetUserNameAsync(user, previousUserName, context.RequestAborted);
             }
         }
 

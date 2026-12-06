@@ -53,6 +53,23 @@ public class AuthEndpointsBuilderTests
     }
 
     [Fact]
+    public void RequireUniqueEmail_DefaultsToTrue_AndConfigureIdentityReplacesIt()
+    {
+        var builder = NewBuilder();
+        builder.Services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>().AddPassword();
+        using (var app = builder.Build())
+        {
+            Assert.True(app.Services.GetRequiredService<IOptions<IdentityOptions>>().Value.User.RequireUniqueEmail);
+        }
+
+        var relaxed = NewBuilder();
+        relaxed.Services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>()
+            .ConfigureIdentity(identity => identity.User.RequireUniqueEmail = false);
+        using var relaxedApp = relaxed.Build();
+        Assert.False(relaxedApp.Services.GetRequiredService<IOptions<IdentityOptions>>().Value.User.RequireUniqueEmail);
+    }
+
+    [Fact]
     public async Task Cookie_RegisterConfirmLoginManageLogout()
     {
         var mail = new CapturingEmailSender();

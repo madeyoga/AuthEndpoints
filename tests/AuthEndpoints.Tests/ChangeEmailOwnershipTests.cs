@@ -39,6 +39,52 @@ public class ChangeEmailOwnershipTests : IClassFixture<TestWebApplicationFactory
         await AssertChangeRefusedAsync(other, otherEmail, variant, victimEmail);
     }
 
+    [Fact]
+    public async Task ConfirmEmailChange_ToAnAddressThatIsNotAValidUserName_ChangesNothing()
+    {
+        // Nobody owns this address, but the default user-name rules refuse its characters.
+        var email = $"change-name-{Guid.NewGuid():N}@test.local";
+        var changed = $"\u00F1and\u00FA-{Guid.NewGuid():N}@test.local";
+        var user = await TestHelpers.SeedUserAsync(_factory, email);
+        var code = await TestHelpers.GenerateChangeEmailCodeAsync(_factory, user, changed);
+        using var client = TestHelpers.CreateClientWithCookies(_factory);
+
+        var response = await client.GetAsync(
+            $"/identity/confirmEmail?userId={Uri.EscapeDataString(user.Id)}&code={Uri.EscapeDataString(code)}&changedEmail={Uri.EscapeDataString(changed)}");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+        var unchanged = (await userManager.FindByIdAsync(user.Id))!;
+        Assert.Equal(email, unchanged.Email);
+        Assert.Equal(userManager.NormalizeEmail(email), unchanged.NormalizedEmail);
+        Assert.Equal(email, unchanged.UserName);
+        Assert.Equal(userManager.NormalizeName(email), unchanged.NormalizedUserName);
+        Assert.Null(await userManager.FindByEmailAsync(changed));
+    }
+
+    [Fact]
+    public async Task ConfirmEmailChange_ToAFreeAddress_ChangesEmailAndUserNameTogether()
+    {
+        var email = $"change-ok-{Guid.NewGuid():N}@test.local";
+        var changed = $"change-new-{Guid.NewGuid():N}@test.local";
+        var user = await TestHelpers.SeedUserAsync(_factory, email);
+        var code = await TestHelpers.GenerateChangeEmailCodeAsync(_factory, user, changed);
+        using var client = TestHelpers.CreateClientWithCookies(_factory);
+
+        var response = await client.GetAsync(
+            $"/identity/confirmEmail?userId={Uri.EscapeDataString(user.Id)}&code={Uri.EscapeDataString(code)}&changedEmail={Uri.EscapeDataString(changed)}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+        var updated = (await userManager.FindByIdAsync(user.Id))!;
+        Assert.Equal(changed, updated.Email);
+        Assert.True(updated.EmailConfirmed);
+        Assert.Equal(changed, updated.UserName);
+        Assert.Equal(userManager.NormalizeName(changed), updated.NormalizedUserName);
+    }
+
     private async Task AssertChangeRefusedAsync(TestAppUser other, string otherEmail, string changedEmail, string victimEmail)
     {
         var code = await TestHelpers.GenerateChangeEmailCodeAsync(_factory, other, changedEmail);
