@@ -20,18 +20,23 @@ export const DOCS_REDIRECTS: Readonly<Record<string, string>> = {
   '/getting-started/faq': '/concepts/faq',
   '/getting-started/password-auth': '/modules/add-auth-endpoints',
   '/modules/password-auth': '/modules/add-auth-endpoints',
-  '/getting-started/compatibility-facade': '/getting-started/upgrading-to-5#the-3x-facade-is-removed',
+  '/getting-started/compatibility-facade': '/upgrade/to-5#the-3x-facade-is-removed',
   '/guides/ai-agents': '/getting-started/ai-agents',
-  '/guides/upgrading-to-4': '/getting-started/upgrading-to-4',
+  '/guides/upgrading-to-4': '/upgrade/to-4',
   '/guides/browser-clients': '/getting-started/browser-clients',
   '/guides/production': '/concepts/production',
-  '/composables/requirements': '/composables#follow-the-composition-rules',
-  '/composables/recipes': '/composables#copy-a-host',
+  '/composables/requirements': '/modules/composition#follow-the-composition-rules',
+  '/composables/recipes': '/modules/composition#copy-a-host',
   '/composables/composition': '/modules/composition',
   '/modules/sign-in-completer': '/concepts/security-model#sign-in-completers-write-the-session',
   '/modules/enumeration': '/concepts/security-model#responses-do-not-reveal-which-accounts-exist',
   '/concepts/stock-identity-vs-authendpoints': '/concepts/compare#shared-routes-side-by-side',
-  '/concepts/mapidentityapi-alternative': '/concepts/compare#what-mapidentityapi-maps'
+  '/concepts/mapidentityapi-alternative': '/concepts/compare#what-mapidentityapi-maps',
+  '/composables': '/modules/composition',
+  '/modules/cookie-auth': '/modules/sessions#cookie-session',
+  '/modules/bearer-auth': '/modules/sessions#identity-bearer-session',
+  '/getting-started/upgrading-to-5': '/upgrade/to-5',
+  '/getting-started/upgrading-to-4': '/upgrade/to-4'
 }
 
 /** Returns the new path for a moved page, or undefined. Accepts a content path or a route path. */

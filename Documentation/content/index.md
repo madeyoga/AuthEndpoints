@@ -208,7 +208,7 @@ Each capability links to the guide that shows you how to use it.
   :::u-page-feature
   ---
   icon: i-lucide-blocks
-  to: /composables
+  to: /modules/composition
   ---
   #title
   Composable modules

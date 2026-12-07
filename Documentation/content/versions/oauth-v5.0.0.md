@@ -14,7 +14,7 @@ From 5.0 the provider packages are released on `oauth-v*` tags. 4.x released the
 
 ### AuthEndpoints.External.OAuth
 
-- **Not published for 5.0.** Its endpoints have been part of `AuthEndpoints` since 4.0. With AuthEndpoints 5.0, any reference to it fails the build with `AE4000`. Remove the reference; no code changes are needed. See [Upgrade to 5.0](/getting-started/upgrading-to-5#authendpointsexternaloauth-is-no-longer-published).
+- **Not published for 5.0.** Its endpoints have been part of `AuthEndpoints` since 4.0. With AuthEndpoints 5.0, any reference to it fails the build with `AE4000`. Remove the reference; no code changes are needed. See [Upgrade to 5.0](/upgrade/to-5#authendpointsexternaloauth-is-no-longer-published).
 
 ### Links
 
