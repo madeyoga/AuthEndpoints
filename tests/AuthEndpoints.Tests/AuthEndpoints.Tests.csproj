@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AuthEndpoints\AuthEndpoints.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.EntityFrameworkCore\AuthEndpoints.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\src\AuthEndpoints.OAuth.GitHub\AuthEndpoints.OAuth.GitHub.csproj" />
     <ProjectReference Include="..\..\src\AuthEndpoints.OAuth.Google\AuthEndpoints.OAuth.Google.csproj" />
   </ItemGroup>
@@ -39,4 +40,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=<this assembly> runs the hosts with source-generated JSON only. -->
+    <Compile Include="..\Shared\SourceGeneratedJsonOnly.cs" Link="Infrastructure\SourceGeneratedJsonOnly.cs" />
+  </ItemGroup>
 </Project>

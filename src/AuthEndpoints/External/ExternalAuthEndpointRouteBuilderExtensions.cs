@@ -14,8 +14,7 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
 {
     /// <summary>
     /// Maps login and callback routes for every registered <see cref="IExternalAuthProvider"/>.
-    /// The callback uses the cookie completer unless <see cref="SignInCompletionOptions.Default"/> names one,
-    /// or the host registered <see cref="IExternalLoginCompleter{TUser}"/> with <see cref="ExternalAuthBuilder.AddCompleter{TCompleter}"/>.
+    /// The callback uses the cookie completer unless <see cref="SignInCompletionOptions.Default"/> names one.
     /// </summary>
     public static IEndpointConventionBuilder MapExternalAuthEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
         where TUser : class, new()
@@ -52,8 +51,7 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
 
     /// <summary>
     /// Maps login and callback routes for a single provider.
-    /// The callback uses the cookie completer unless <see cref="SignInCompletionOptions.Default"/> names one,
-    /// or the host registered a legacy completer.
+    /// The callback uses the cookie completer unless <see cref="SignInCompletionOptions.Default"/> names one.
     /// </summary>
     public static IEndpointConventionBuilder MapExternalAuthProvider<TUser>(
         this IEndpointRouteBuilder endpoints,
@@ -171,16 +169,26 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
         foreach (var provider in providers)
         {
             var scheme = provider.Scheme;
+            // Services typed by TUser are resolved in the body: the request delegate generator skips endpoints whose
+            // parameters mention a type parameter, and those would fall back to runtime code generation.
             group.MapGet($"/link/{scheme}", (
                 string? returnUrl,
                 HttpContext context,
                 LinkGenerator linkGenerator,
-                Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager,
-                Microsoft.AspNetCore.Identity.UserManager<TUser> userManager,
                 IEnumerable<IExternalAuthProvider> registered) =>
                     ExternalAccountEndpoints<TUser>.StartLink(
-                        scheme, returnUrl, context, linkGenerator, signInManager, userManager, registered))
+                        scheme,
+                        returnUrl,
+                        context,
+                        linkGenerator,
+                        context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<TUser>>(),
+                        context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<TUser>>(),
+                        registered))
                 .RequireAuthEndpointsUser()
+                // Linking adds a sign-in method, so it needs a recent step-up like other credential changes.
+                // The callback cannot require it: the provider redirect is cross-site and the SameSite=Strict
+                // ReAuth cookie is not sent. The challenge's XsrfId ties the callback to this start instead.
+                .RequireReauth()
                 .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
                 .WithSummary($"Start linking the {scheme} account.")
                 .WithName($"ExternalStartLink-{scheme}");
@@ -189,12 +197,17 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
                 string? returnUrl,
                 string? error,
                 string? error_description,
-                Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager,
-                Microsoft.AspNetCore.Identity.UserManager<TUser> userManager,
                 IOptions<ExternalAuthOptions> options,
                 HttpContext httpContext) =>
                     ExternalAccountEndpoints<TUser>.LinkCallback(
-                        scheme, returnUrl, error, error_description, signInManager, userManager, options, httpContext))
+                        scheme,
+                        returnUrl,
+                        error,
+                        error_description,
+                        httpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<TUser>>(),
+                        httpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<TUser>>(),
+                        options,
+                        httpContext))
                 .RequireAuthEndpointsUser()
                 .WithSummary($"Complete linking the {scheme} account.")
                 .WithName(ExternalAccountEndpoints<TUser>.LinkCallbackEndpointName(scheme));
@@ -246,13 +259,7 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
     {
         if (completer is null)
         {
-            var legacy = LegacySignInCompleters.ExternalWins<TUser>(endpoints.ServiceProvider);
-            SignInCompleterMap.EnsureConfiguredDefault<TUser>(endpoints, mapMethod, legacy);
-            if (legacy)
-            {
-                return;
-            }
-
+            SignInCompleterMap.EnsureConfiguredDefault<TUser>(endpoints, mapMethod);
             var configured = endpoints.ServiceProvider.GetService<IOptions<SignInCompletionOptions>>()?.Value.Default;
             var name = string.IsNullOrWhiteSpace(configured) ? SignInCompleters.Cookie : configured;
             if (string.IsNullOrWhiteSpace(configured))
@@ -277,7 +284,7 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
 
         if (JwtRefreshDelivery.IsBody(JwtRefreshDelivery.Session(endpoints.ServiceProvider)))
         {
-            throw new InvalidOperationException(JwtExternalBodyTransportValidator.Message);
+            throw new InvalidOperationException(JwtExternalBodyTransport.Message);
         }
     }
 
@@ -298,12 +305,17 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
         string? completer)
         where TUser : class, new()
     {
+        // Services typed by TUser are resolved in the body, so the request delegate generator can compile the endpoint.
         group.MapGet(provider.LoginPath, (
             string? returnUrl,
             HttpContext context,
-            LinkGenerator linkGenerator,
-            Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) =>
-                ExternalAuthEndpoints<TUser>.Login(returnUrl, context, linkGenerator, signInManager, provider))
+            LinkGenerator linkGenerator) =>
+                ExternalAuthEndpoints<TUser>.Login(
+                    returnUrl,
+                    context,
+                    linkGenerator,
+                    context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<TUser>>(),
+                    provider))
             .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
             .WithSummary($"Start {provider.Scheme} OAuth sign-in.")
             .WithName($"ExternalLogin-{provider.Scheme}");
@@ -313,8 +325,6 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
             string? returnUrl,
             string? error,
             string? error_description,
-            ExternalLoginService<TUser> loginService,
-            IExternalLoginCompleter<TUser> legacy,
             IOptions<ExternalAuthOptions> options,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
@@ -323,8 +333,7 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
                     returnUrl,
                     error,
                     error_description,
-                    loginService,
-                    legacy,
+                    httpContext.RequestServices.GetRequiredService<ExternalLoginService<TUser>>(),
                     options,
                     httpContext,
                     cancellationToken))

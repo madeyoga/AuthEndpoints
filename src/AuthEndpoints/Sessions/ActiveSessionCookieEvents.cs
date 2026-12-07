@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
@@ -89,7 +91,7 @@ internal sealed class ActiveSessionCookieEvents : IPostConfigureOptions<CookieAu
         var time = services.GetRequiredService<TimeProvider>();
         var expiresAt = context.Properties.ExpiresUtc?.UtcDateTime
             ?? time.GetUtcNow().UtcDateTime.Add(cookie.ExpireTimeSpan);
-        var store = services.GetRequiredService<IActiveSessionStore>();
+        var store = services.GetRequiredService<ActiveSessionService>();
 
         // RefreshSignInAsync keeps the cookie's AuthenticationProperties, so a refreshed sign-in
         // (password change, linking) keeps its session. A fresh sign-in starts with new properties.
@@ -121,7 +123,7 @@ internal sealed class ActiveSessionCookieEvents : IPostConfigureOptions<CookieAu
     private static async Task ValidateAsync(CookieValidatePrincipalContext context, CookieAuthenticationOptions cookie)
     {
         var services = context.HttpContext.RequestServices;
-        var store = services.GetRequiredService<IActiveSessionStore>();
+        var store = services.GetRequiredService<ActiveSessionService>();
         context.Properties.Items.TryGetValue(ActiveSessionRequest.PropertiesKey, out var id);
 
         if (context.Principal is null)
@@ -182,27 +184,47 @@ internal sealed class ActiveSessionCookieEvents : IPostConfigureOptions<CookieAu
         && ActiveSessionStore.AsUtc(session.ExpiresAt) > now
         && string.Equals(session.UserId, userId, StringComparison.Ordinal);
 
-    // Cookie issued before sessions were turned on: adopt it.
+    // Cookie issued before sessions were turned on: adopt it. The id comes from the ticket, so the same cookie always
+    // maps to the same session, and once that session is revoked, replaying the original cookie is refused.
     private static async Task AdoptAsync(
         CookieValidatePrincipalContext context,
         CookieAuthenticationOptions cookie,
-        IActiveSessionStore store,
+        ActiveSessionService store,
         IdentityOptions identityOptions,
         string userId,
         DateTime now)
     {
         var principal = context.Principal!;
-        var id = ActiveSessionRequest.NewId();
         var stamp = principal.FindFirst(identityOptions.ClaimsIdentity.SecurityStampClaimType)?.Value ?? string.Empty;
-        await store.CreateAsync(
-            id,
-            userId,
-            context.HttpContext.Request.Headers.UserAgent.ToString(),
-            stamp,
-            context.Properties.ExpiresUtc?.UtcDateTime ?? now.Add(cookie.ExpireTimeSpan));
+        var id = AdoptedId(userId, context.Properties.IssuedUtc, stamp);
+        var existing = await store.FindAsync(id);
+        if (existing is not null && !IsUsable(existing, userId, now))
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(context.Scheme.Name);
+            return;
+        }
+
+        if (existing is null)
+        {
+            // A concurrent first request with the same cookie may create it first; the store keeps that row.
+            await store.CreateAsync(
+                id,
+                userId,
+                context.HttpContext.Request.Headers.UserAgent.ToString(),
+                stamp,
+                context.Properties.ExpiresUtc?.UtcDateTime ?? now.Add(cookie.ExpireTimeSpan));
+        }
+
         context.Properties.Items[ActiveSessionRequest.PropertiesKey] = id;
         ActiveSessionRequest.SetClaim(principal, id);
         context.ShouldRenew = true;
+    }
+
+    private static string AdoptedId(string userId, DateTimeOffset? issuedUtc, string stamp)
+    {
+        var ticket = $"{userId}\n{issuedUtc?.UtcTicks ?? 0}\n{stamp}";
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ticket)).AsSpan(0, 16));
     }
 
     private static async Task SigningOutAsync(CookieSigningOutContext context)
@@ -213,7 +235,7 @@ internal sealed class ActiveSessionCookieEvents : IPostConfigureOptions<CookieAu
             return;
         }
 
-        var store = context.HttpContext.RequestServices.GetRequiredService<IActiveSessionStore>();
+        var store = context.HttpContext.RequestServices.GetRequiredService<ActiveSessionService>();
         await store.EndAsync([id]);
     }
 }

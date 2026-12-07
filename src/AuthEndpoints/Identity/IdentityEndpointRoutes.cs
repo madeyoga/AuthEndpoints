@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 
@@ -19,7 +18,7 @@ internal static class IdentityEndpointRoutes
         where TUser : class, new()
     {
         endpoints.MapPost("/register", (
-            RegisterRequest registration,
+            PasswordRegisterRequest registration,
             HttpContext context,
             IServiceProvider sp) => IdentityApiEndpoints<TUser>.Register(registration, context, sp, confirmEmailEndpointName))
             .WithSummary("Registers a new user account.")
@@ -30,56 +29,25 @@ internal static class IdentityEndpointRoutes
 
     public static void MapPasswordLogin<TUser>(
         IEndpointRouteBuilder endpoints,
-        PasswordLoginMode login,
-        string mapMethod,
-        string? completer = null,
-        bool allowUnregisteredBuiltIn = false)
+        string completer,
+        string mapMethod)
         where TUser : class, new()
     {
-        if (completer is not null)
-        {
-            if (!allowUnregisteredBuiltIn
-                || SignInCompleterRegistry.Contains<TUser>(endpoints.ServiceProvider, completer))
-            {
-                SignInCompleterMap.EnsureSelected<TUser>(endpoints, completer, mapMethod);
-            }
-            endpoints.MapPost("/login", (
-                    [FromBody] LoginRequest loginRequest,
-                    [FromQuery] bool? useCookies,
-                    [FromQuery] bool? useSessionCookies,
-                    HttpContext httpContext) => PasswordCompleterSignIn<TUser>.Handle(
-                        loginRequest,
-                        useCookies,
-                        useSessionCookies,
-                        httpContext,
-                        completer))
-                .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                .WithMetadata(new SignInCompleterSelection(completer))
-                .Track(endpoints, mapMethod);
-            PasswordSignInMap.Mark(endpoints.ServiceProvider);
-            return;
-        }
-
-        switch (login)
-        {
-            case PasswordLoginMode.None:
-                return;
-            case PasswordLoginMode.Cookie:
-                endpoints.MapPost("/login", IdentityApiEndpoints<TUser>.LoginCookie)
-                    .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                    .Track(endpoints, mapMethod);
-                PasswordSignInMap.Mark(endpoints.ServiceProvider);
-                return;
-            case PasswordLoginMode.IdentityBearer:
-                endpoints.MapPost("/login", IdentityApiEndpoints<TUser>.Login)
-                    .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                    .WithMetadata(IdentityBearerEndpointMarker.Instance)
-                    .Track(endpoints, mapMethod);
-                PasswordSignInMap.Mark(endpoints.ServiceProvider);
-                return;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(login), login, "Unknown password login mode.");
-        }
+        SignInCompleterMap.EnsureSelected<TUser>(endpoints, completer, mapMethod);
+        endpoints.MapPost("/login", (
+                [FromBody] PasswordLoginRequest loginRequest,
+                [FromQuery] bool? useCookies,
+                [FromQuery] bool? useSessionCookies,
+                HttpContext httpContext) => PasswordCompleterSignIn<TUser>.Handle(
+                    loginRequest,
+                    useCookies,
+                    useSessionCookies,
+                    httpContext,
+                    completer))
+            .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
+            .WithMetadata(new SignInCompleterSelection(completer))
+            .Track(endpoints, mapMethod);
+        PasswordSignInMap.Mark(endpoints.ServiceProvider);
     }
 
     public static void MapForgotPassword<TUser>(IEndpointRouteBuilder endpoints, string mapMethod)
@@ -111,7 +79,7 @@ internal static class IdentityEndpointRoutes
             .Track(endpoints, mapMethod);
 
         var resend = endpoints.MapPost("/resendConfirmationEmail", (
-            ResendConfirmationEmailRequest resendRequest,
+            ConfirmationEmailRequest resendRequest,
             ClaimsPrincipal claimsPrincipal,
             HttpContext context,
             IServiceProvider sp) => IdentityApiEndpoints<TUser>.ResendConfirmationEmail(
@@ -159,6 +127,7 @@ internal static class IdentityEndpointRoutes
         // Sign-in shares the store, and it does not register that policy.
         if (!AuthEndpointsFeatures.For(endpoints).EmailCode.CanConfirmIdentity)
         {
+            SkippedRoutes.Log(endpoints, SkippedRoutes.EmailCodeConfirmIdentity);
             return;
         }
 
@@ -196,19 +165,15 @@ internal static class IdentityEndpointRoutes
         passkeyOptions.Track(endpoints, mapMethod);
     }
 
-    public static void MapAuthMethods<TUser>(IEndpointRouteBuilder endpoints, string mapMethod, bool includeEmailCode = true)
+    public static void MapAuthMethods<TUser>(IEndpointRouteBuilder endpoints, string mapMethod)
         where TUser : class, new()
     {
         var manage = endpoints.MapGroup("/manage").RequireAuthEndpointsUser();
-        RouteHandlerBuilder authMethods = includeEmailCode
-            ? manage.MapGet("/authMethods", (
+        // UserManager<TUser> is resolved in the body, so the request delegate generator can compile the endpoint.
+        manage.MapGet("/authMethods", (
                 ClaimsPrincipal principal,
-                UserManager<TUser> userManager,
-                IServiceProvider services) => ReAuthEndpoints<TUser>.AuthMethods(principal, userManager, services))
-            : manage.MapGet("/authMethods", (
-                ClaimsPrincipal principal,
-                UserManager<TUser> userManager) => ReAuthEndpoints<TUser>.AuthMethods(principal, userManager));
-        authMethods
+                IServiceProvider services) =>
+                    ReAuthEndpoints<TUser>.AuthMethods(principal, services.GetRequiredService<UserManager<TUser>>(), services))
             .WithSummary("List available step-up / reauthentication methods for the current user.")
             .Track(endpoints, mapMethod);
     }
@@ -223,7 +188,7 @@ internal static class IdentityEndpointRoutes
             .Track(endpoints, mapMethod);
         accountGroup.MapPost("/2fa", (
             ClaimsPrincipal claimsPrincipal,
-            [FromBody] TwoFactorRequest tfaRequest,
+            [FromBody] TwoFactorSettingsRequest tfaRequest,
             HttpContext context,
             IServiceProvider sp) => IdentityApiEndpoints<TUser>.ManageTwoFactor(claimsPrincipal, tfaRequest, sp, context))
             .WithSummary("Enables or disables two-factor authentication.")
@@ -238,7 +203,7 @@ internal static class IdentityEndpointRoutes
             .Track(endpoints, mapMethod);
         accountGroup.MapPost("/info", (
             ClaimsPrincipal claimsPrincipal,
-            InfoRequest infoRequest,
+            AccountInfoRequest infoRequest,
             HttpContext context,
             IServiceProvider sp) => IdentityApiEndpoints<TUser>.ManageInfoPost(
                 claimsPrincipal,

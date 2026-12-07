@@ -1,54 +1,9 @@
-using System.Reflection;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using PublicApiGenerator;
 
 namespace AuthEndpoints.External.OAuth.Tests.PublicApi;
 
 public class PackagedPublicApiTests
 {
-    [Fact]
-    public void ExternalOAuth_ForwardsPublicTypesToAuthEndpoints()
-    {
-        var shim = Assembly.Load("AuthEndpoints.External.OAuth");
-        Assert.Equal(new Version(4, 0, 1, 0), shim.GetName().Version);
-        Assert.Empty(shim.GetExportedTypes());
-
-        using var stream = File.OpenRead(shim.Location);
-        using var pe = new PEReader(stream);
-        var reader = pe.GetMetadataReader();
-        var forwarded = new List<string>();
-        foreach (var handle in reader.ExportedTypes)
-        {
-            var exported = reader.GetExportedType(handle);
-            var assembly = reader.GetAssemblyReference((AssemblyReferenceHandle)exported.Implementation);
-            Assert.Equal("AuthEndpoints", reader.GetString(assembly.Name));
-            forwarded.Add(reader.GetString(exported.Namespace) + "." + reader.GetString(exported.Name));
-        }
-
-        Assert.Equal(
-            [
-                "AuthEndpoints.External.OAuth.CookieExternalLoginCompleter`1",
-                "AuthEndpoints.External.OAuth.ExternalAccountEndpoints`1",
-                "AuthEndpoints.External.OAuth.ExternalAuthBuilder",
-                "AuthEndpoints.External.OAuth.ExternalAuthEndpointRouteBuilderExtensions",
-                "AuthEndpoints.External.OAuth.ExternalAuthEndpoints`1",
-                "AuthEndpoints.External.OAuth.ExternalAuthOptions",
-                "AuthEndpoints.External.OAuth.ExternalAuthOptionsValidator",
-                "AuthEndpoints.External.OAuth.ExternalEmailClaims",
-                "AuthEndpoints.External.OAuth.ExternalLoginListItem",
-                "AuthEndpoints.External.OAuth.ExternalLoginProvisionResult`1",
-                "AuthEndpoints.External.OAuth.ExternalLoginService`1",
-                "AuthEndpoints.External.OAuth.IExternalAuthProvider",
-                "AuthEndpoints.External.OAuth.IExternalLoginCompleter`1",
-                "AuthEndpoints.External.OAuth.JwtExternalLoginCompleter`1",
-                "AuthEndpoints.External.OAuth.OAuthTicketChain",
-                "AuthEndpoints.External.OAuth.ServiceCollectionExtensions",
-            ],
-            forwarded.OrderBy(name => name, StringComparer.Ordinal).ToArray());
-        Assert.True(typeof(AuthEndpoints.External.OAuth.OAuthTicketChain).IsPublic);
-    }
-
     [Fact]
     public void ProviderPackages_DoNotDefineRemovedMapExtensions()
     {

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.Sessions;
 
@@ -35,7 +36,7 @@ public static class ActiveSessionEndpointRouteBuilderExtensions
     /// Maps <c>GET /sessions</c> (the caller's sessions, current one marked),
     /// <c>DELETE /sessions/{id}</c>, and <c>POST /sessions/revokeOthers</c>.
     /// Revoking needs a recent re-authentication (<c>RequireReauth</c>) and, for cookie callers, a CSRF token.
-    /// Call <see cref="ActiveSessionServiceCollectionExtensions.AddActiveSessions{TUser, TContext}(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Action{ActiveSessionOptions}?)"/> first.
+    /// Call <see cref="ActiveSessionServiceCollectionExtensions.AddActiveSessions{TUser}(Microsoft.Extensions.DependencyInjection.IServiceCollection, System.Action{ActiveSessionOptions}?)"/> first.
     /// </summary>
     public static IEndpointConventionBuilder MapActiveSessionEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
         where TUser : class
@@ -77,9 +78,9 @@ internal static class ActiveSessionEndpoints<TUser>
 {
     public static async Task<Results<Ok<List<ActiveSessionInfo>>, UnauthorizedHttpResult>> List(
         HttpContext context,
-        UserManager<TUser> userManager,
-        IActiveSessionStore store)
+        ActiveSessionService store)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -104,9 +105,9 @@ internal static class ActiveSessionEndpoints<TUser>
     public static async Task<Results<NoContent, NotFound, UnauthorizedHttpResult>> Revoke(
         string id,
         HttpContext context,
-        UserManager<TUser> userManager,
-        IActiveSessionStore store)
+        ActiveSessionService store)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var userId = userManager.GetUserId(context.User);
         if (string.IsNullOrEmpty(userId))
         {
@@ -120,9 +121,9 @@ internal static class ActiveSessionEndpoints<TUser>
 
     public static async Task<Results<Ok<RevokeOtherSessionsResponse>, Conflict, UnauthorizedHttpResult>> RevokeOthers(
         HttpContext context,
-        UserManager<TUser> userManager,
-        IActiveSessionStore store)
+        ActiveSessionService store)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var userId = userManager.GetUserId(context.User);
         if (string.IsNullOrEmpty(userId))
         {

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AuthEndpoints.SignIn;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,7 +10,7 @@ public static class SignInCompleterServiceCollectionExtensions
     /// Registers <typeparamref name="TCompleter"/> as a keyed <see cref="ISignInCompleter{TUser}"/> under <paramref name="name"/>.
     /// Safe to call twice for the same user and name: the later registration wins.
     /// </summary>
-    public static IServiceCollection AddSignInCompleter<TUser, TCompleter>(this IServiceCollection services, string name)
+    public static IServiceCollection AddSignInCompleter<TUser, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TCompleter>(this IServiceCollection services, string name)
         where TUser : class
         where TCompleter : class, ISignInCompleter<TUser>
     {

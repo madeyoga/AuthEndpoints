@@ -15,7 +15,6 @@ using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.WebUtilities;
@@ -27,13 +26,13 @@ using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.Identity;
 
-public class IdentityApiEndpoints<TUser>
+internal static class IdentityApiEndpoints<TUser>
     where TUser : class, new()
 {
     private static readonly EmailAddressAttribute _emailAddressAttribute = new();
 
     public static async Task<Results<Ok, ValidationProblem>> Register(
-        [FromBody] RegisterRequest registration,
+        [FromBody] PasswordRegisterRequest registration,
         HttpContext context,
         [FromServices] IServiceProvider sp,
         string confirmEmailEndpointName)
@@ -95,69 +94,8 @@ public class IdentityApiEndpoints<TUser>
         return TypedResults.Ok();
     }
 
-    public static async Task<Results<Ok<AccessTokenResponse>, EmptyHttpResult, ProblemHttpResult>> Login
-        ([FromBody] LoginRequest login, [FromQuery] bool? useCookies, [FromQuery] bool? useSessionCookies, [FromServices] IServiceProvider sp)
-    {
-        var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
-
-        var useCookieScheme = (useCookies == true) || (useSessionCookies == true);
-        var isPersistent = (useCookies == true) && (useSessionCookies != true);
-        signInManager.AuthenticationScheme = useCookieScheme ? IdentityConstants.ApplicationScheme : IdentityConstants.BearerScheme;
-
-        var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
-
-        if (result.RequiresTwoFactor)
-        {
-            if (!string.IsNullOrEmpty(login.TwoFactorCode))
-            {
-                result = await signInManager.TwoFactorAuthenticatorSignInAsync(login.TwoFactorCode, isPersistent, rememberClient: isPersistent);
-            }
-            else if (!string.IsNullOrEmpty(login.TwoFactorRecoveryCode))
-            {
-                result = await signInManager.TwoFactorRecoveryCodeSignInAsync(login.TwoFactorRecoveryCode);
-            }
-        }
-
-        if (!result.Succeeded)
-        {
-            return CreateLoginFailureResult(result);
-        }
-
-        return TypedResults.Empty;
-    }
-
-    public static async Task<Results<Ok<AccessTokenResponse>, EmptyHttpResult, ProblemHttpResult>> LoginCookie
-        ([FromBody] LoginRequest login, [FromQuery] bool? useSessionCookies, [FromServices] IServiceProvider sp)
-    {
-        var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
-
-        var isPersistent = useSessionCookies == false;
-        signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
-
-        var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
-
-        if (result.RequiresTwoFactor)
-        {
-            if (!string.IsNullOrEmpty(login.TwoFactorCode))
-            {
-                result = await signInManager.TwoFactorAuthenticatorSignInAsync(login.TwoFactorCode, isPersistent, rememberClient: isPersistent);
-            }
-            else if (!string.IsNullOrEmpty(login.TwoFactorRecoveryCode))
-            {
-                result = await signInManager.TwoFactorRecoveryCodeSignInAsync(login.TwoFactorRecoveryCode);
-            }
-        }
-
-        if (!result.Succeeded)
-        {
-            return CreateLoginFailureResult(result);
-        }
-
-        return TypedResults.Empty;
-    }
-
     public static async Task<Results<Ok<AccessTokenResponse>, UnauthorizedHttpResult, SignInHttpResult, ChallengeHttpResult>> Refresh
-        ([FromBody] RefreshRequest refreshRequest, [FromServices] IServiceProvider sp)
+        ([FromBody] BearerRefreshRequest refreshRequest, [FromServices] IServiceProvider sp)
     {
         var bearerTokenOptions = sp.GetRequiredService<IOptionsMonitor<BearerTokenOptions>>();
         var timeProvider = sp.GetRequiredService<TimeProvider>();
@@ -195,7 +133,7 @@ public class IdentityApiEndpoints<TUser>
     {
         var tokens = forgeryService.GetAndStoreTokens(context);
 
-        return Results.Ok(new { CsrfToken = tokens.RequestToken });
+        return Results.Ok(new CsrfTokenResponse(tokens.RequestToken));
     }
 
     public static async Task<Results<ContentHttpResult, UnauthorizedHttpResult, RedirectHttpResult>> ConfirmEmail(
@@ -231,13 +169,23 @@ public class IdentityApiEndpoints<TUser>
         }
         else
         {
-            // As with Identity UI, email and user name are one and the same. So when we update the email,
-            // we need to update the user name.
-            result = await userManager.ChangeEmailAsync(user, changedEmail, code);
-
-            if (result.Succeeded)
+            // The address is also the sign-in name, so it must not already belong to another account. Lookups compare
+            // normalized values, so this also refuses an address that only normalizes to another account's.
+            if (await IsOwnedByAnotherUserAsync(userManager, user, changedEmail))
             {
-                result = await userManager.SetUserNameAsync(user, changedEmail);
+                return ConfirmEmailFailure(redirect, isChangeEmail);
+            }
+
+            // As with Identity UI, email and user name are one and the same. Set the user name on the entity first,
+            // without saving, so ChangeEmailAsync validates both and saves them in one update: they change together
+            // or not at all.
+            var userStore = sp.GetRequiredService<IUserStore<TUser>>();
+            var previousUserName = await userManager.GetUserNameAsync(user);
+            await userStore.SetUserNameAsync(user, changedEmail, context.RequestAborted);
+            result = await userManager.ChangeEmailAsync(user, changedEmail, code);
+            if (!result.Succeeded)
+            {
+                await userStore.SetUserNameAsync(user, previousUserName, context.RequestAborted);
             }
         }
 
@@ -252,6 +200,24 @@ public class IdentityApiEndpoints<TUser>
         }
 
         return TypedResults.Text("Thank you for confirming your email.");
+    }
+
+    private static async Task<bool> IsOwnedByAnotherUserAsync(UserManager<TUser> userManager, TUser user, string email)
+    {
+        var userId = await userManager.GetUserIdAsync(user);
+        foreach (var owner in new[]
+                 {
+                     userManager.SupportsUserEmail ? await userManager.FindByEmailAsync(email) : null,
+                     await userManager.FindByNameAsync(email),
+                 })
+        {
+            if (owner is not null && !string.Equals(await userManager.GetUserIdAsync(owner), userId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? TryResolveConfirmEmailRedirect(IServiceProvider sp, HttpContext context)
@@ -284,7 +250,7 @@ public class IdentityApiEndpoints<TUser>
     }
 
     public static async Task<Ok> ResendConfirmationEmail(
-        [FromBody] ResendConfirmationEmailRequest resendRequest,
+        [FromBody] ConfirmationEmailRequest resendRequest,
         ClaimsPrincipal claimsPrincipal,
         HttpContext context,
         [FromServices] IServiceProvider sp,
@@ -322,7 +288,7 @@ public class IdentityApiEndpoints<TUser>
     }
 
     public static async Task<Results<Ok, ValidationProblem>> ForgotPassword
-        ([FromBody] ForgotPasswordRequest resetRequest, [FromServices] IServiceProvider sp)
+        ([FromBody] PasswordRecoveryRequest resetRequest, [FromServices] IServiceProvider sp)
     {
         var userManager = sp.GetRequiredService<UserManager<TUser>>();
         var email = resetRequest.Email;
@@ -374,15 +340,24 @@ public class IdentityApiEndpoints<TUser>
             ownerEmail = email;
         }
 
-        var sender = sp.GetService<IAccountSecurityEmailSender<TUser>>()
-            ?? CreateLoggingSecurityEmailSender(sp);
-        await sender.SendRegistrationAttemptedAsync(user, ownerEmail, cancellationToken);
+        await AccountSecurityNotifications.NotifyAsync(
+            sp,
+            new AccountSecurityEvent<TUser>(AccountSecurityEventKind.RegistrationAttempted, user, ownerEmail),
+            cancellationToken);
     }
 
     public static async Task<Results<Ok, ValidationProblem>> ResetPassword
-        ([FromBody] ResetPasswordRequest resetRequest, [FromServices] IServiceProvider sp)
+        ([FromBody] PasswordResetRequest resetRequest, [FromServices] IServiceProvider sp)
     {
         var userManager = sp.GetRequiredService<UserManager<TUser>>();
+
+        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
+        if (string.IsNullOrEmpty(resetRequest.Email)
+            || string.IsNullOrEmpty(resetRequest.ResetCode)
+            || string.IsNullOrEmpty(resetRequest.NewPassword))
+        {
+            return CreateValidationProblem(IdentityResult.Failed(userManager.ErrorDescriber.InvalidToken()));
+        }
 
         var user = await userManager.FindByEmailAsync(resetRequest.Email);
 
@@ -412,23 +387,28 @@ public class IdentityApiEndpoints<TUser>
         return TypedResults.Ok();
     }
 
-    public static async Task<IResult> TwoFactorStatus(UserManager<TUser> userManager, ClaimsPrincipal user)
+    public static async Task<Results<Ok<TwoFactorStatusResponse>, UnauthorizedHttpResult>> TwoFactorStatus(
+        ClaimsPrincipal user,
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var currentUser = await userManager.GetUserAsync(user);
         if (currentUser is null)
-            return Results.Unauthorized();
+        {
+            return TypedResults.Unauthorized();
+        }
 
-        return Results.Ok(new
+        return TypedResults.Ok(new TwoFactorStatusResponse
         {
             IsTwoFactorEnabled = await userManager.GetTwoFactorEnabledAsync(currentUser),
             RecoveryCodesLeft = await userManager.CountRecoveryCodesAsync(currentUser),
         });
     }
 
-    public static Task<Results<Ok<TwoFactorResponse>, ValidationProblem, NotFound>> ManageTwoFactor(ClaimsPrincipal claimsPrincipal, [FromBody] TwoFactorRequest tfaRequest, [FromServices] IServiceProvider sp)
+    public static Task<Results<Ok<TwoFactorSettingsResponse>, ValidationProblem, NotFound>> ManageTwoFactor(ClaimsPrincipal claimsPrincipal, [FromBody] TwoFactorSettingsRequest tfaRequest, [FromServices] IServiceProvider sp)
         => ManageTwoFactor(claimsPrincipal, tfaRequest, sp, context: null);
 
-    internal static async Task<Results<Ok<TwoFactorResponse>, ValidationProblem, NotFound>> ManageTwoFactor(ClaimsPrincipal claimsPrincipal, TwoFactorRequest tfaRequest, IServiceProvider sp, HttpContext? context)
+    internal static async Task<Results<Ok<TwoFactorSettingsResponse>, ValidationProblem, NotFound>> ManageTwoFactor(ClaimsPrincipal claimsPrincipal, TwoFactorSettingsRequest tfaRequest, IServiceProvider sp, HttpContext? context)
     {
         var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
         var userManager = signInManager.UserManager;
@@ -515,7 +495,7 @@ public class IdentityApiEndpoints<TUser>
         // Only expose the shared key when it was just (re)generated or 2FA is being enabled.
         var exposeSharedKey = tfaRequest.ResetSharedKey || keyWasMissing || tfaRequest.Enable == true;
 
-        return TypedResults.Ok(new TwoFactorResponse
+        return TypedResults.Ok(new TwoFactorSettingsResponse
         {
             SharedKey = exposeSharedKey ? key! : string.Empty,
             RecoveryCodes = recoveryCodes,
@@ -525,7 +505,7 @@ public class IdentityApiEndpoints<TUser>
         });
     }
 
-    public static async Task<Results<Ok<InfoResponse>, ValidationProblem, NotFound>> ManageInfoGet
+    public static async Task<Results<Ok<AccountInfoResponse>, ValidationProblem, NotFound>> ManageInfoGet
         (ClaimsPrincipal claimsPrincipal, [FromServices] IServiceProvider sp)
     {
         var userManager = sp.GetRequiredService<UserManager<TUser>>();
@@ -537,8 +517,8 @@ public class IdentityApiEndpoints<TUser>
         return TypedResults.Ok(await InfoAsync(userManager, user));
     }
 
-    public static async Task<Results<Ok<InfoResponse>, ValidationProblem, NotFound>> ManageInfoPost
-        (ClaimsPrincipal claimsPrincipal, [FromBody] InfoRequest infoRequest, HttpContext context, [FromServices] IServiceProvider sp, string confirmEmailEndpointName)
+    public static async Task<Results<Ok<AccountInfoResponse>, ValidationProblem, NotFound>> ManageInfoPost
+        (ClaimsPrincipal claimsPrincipal, [FromBody] AccountInfoRequest infoRequest, HttpContext context, [FromServices] IServiceProvider sp, string confirmEmailEndpointName)
     {
         var userManager = sp.GetRequiredService<UserManager<TUser>>();
         if (await userManager.GetUserAsync(claimsPrincipal) is not { } user)
@@ -567,7 +547,7 @@ public class IdentityApiEndpoints<TUser>
                 return CreateValidationProblem(changePasswordResult);
             }
 
-            await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+            await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
         }
 
         if (!string.IsNullOrEmpty(infoRequest.NewEmail))
@@ -584,36 +564,14 @@ public class IdentityApiEndpoints<TUser>
     }
 
     /// <summary>
-    /// Identity allows an account without an email, such as one that signs in by user name. <see cref="InfoResponse.Email"/>
-    /// is declared non-nullable by ASP.NET Core, so such an account gets <c>"email": null</c> instead of an exception.
+    /// Identity allows an account without an email, such as one that signs in by user name. Such an account gets
+    /// <c>"email": null</c>.
     /// </summary>
-    private static async Task<InfoResponse> InfoAsync(UserManager<TUser> userManager, TUser user) => new()
+    private static async Task<AccountInfoResponse> InfoAsync(UserManager<TUser> userManager, TUser user) => new()
     {
-        Email = userManager.SupportsUserEmail ? (await userManager.GetEmailAsync(user))! : null!,
+        Email = userManager.SupportsUserEmail ? await userManager.GetEmailAsync(user) : null,
         IsEmailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user),
     };
-
-    /// <summary>
-    /// After a change that rotates the security stamp, keeps the caller's own application cookie and ReAuth proof valid.
-    /// Other sessions still end at their next security stamp check.
-    /// </summary>
-    private static async Task KeepCallerSignedInAsync(
-        HttpContext context,
-        IServiceProvider sp,
-        UserManager<TUser> userManager,
-        TUser user,
-        ReAuthProofRenewal.CapturedProof? reauthBefore,
-        string? stampBefore)
-    {
-        if (await SignInSchemes.IsAuthenticatedAsync(context, IdentityConstants.ApplicationScheme))
-        {
-            var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
-            signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
-            await signInManager.RefreshSignInAsync(user);
-        }
-
-        await ReAuthProofRenewal.RenewAsync(context, userManager, user, reauthBefore, stampBefore);
-    }
 
     private static async Task<string?> StampAsync(UserManager<TUser> userManager, TUser user) =>
         userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
@@ -629,8 +587,6 @@ public class IdentityApiEndpoints<TUser>
         HttpContext context,
         [FromServices] IServiceProvider sp)
     {
-        var sender = sp.GetService<IAccountSecurityEmailSender<TUser>>()
-            ?? CreateLoggingSecurityEmailSender(sp);
         var userManager = sp.GetRequiredService<UserManager<TUser>>();
         if (!userManager.SupportsUserPassword || !PasswordSignInMap.IsMapped(sp))
         {
@@ -660,13 +616,10 @@ public class IdentityApiEndpoints<TUser>
             return CreateValidationProblem(addPasswordResult);
         }
 
-        await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+        await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
 
-        // An account without an email (one that signs in by user name) has nobody to notify.
-        if (userManager.SupportsUserEmail && await userManager.GetEmailAsync(user) is { Length: > 0 } email)
-        {
-            await sender.SendPasswordSetAsync(user, email, context.RequestAborted);
-        }
+        await AccountSecurityNotifications.NotifyAsync(
+            sp, userManager, user, AccountSecurityEventKind.PasswordSet, context.RequestAborted);
 
         return TypedResults.Ok();
     }
@@ -711,13 +664,10 @@ public class IdentityApiEndpoints<TUser>
             return CreateValidationProblem(result);
         }
 
-        await KeepCallerSignedInAsync(context, sp, userManager, user, reauthBefore, stampBefore);
+        await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
 
-        if (userManager.SupportsUserEmail && await userManager.GetEmailAsync(user) is { Length: > 0 } email)
-        {
-            var sender = sp.GetService<IAccountSecurityEmailSender<TUser>>() ?? CreateLoggingSecurityEmailSender(sp);
-            await sender.SendPasswordRemovedAsync(user, email, context.RequestAborted);
-        }
+        await AccountSecurityNotifications.NotifyAsync(
+            sp, userManager, user, AccountSecurityEventKind.PasswordRemoved, context.RequestAborted);
 
         return TypedResults.Ok();
     }
@@ -735,15 +685,6 @@ public class IdentityApiEndpoints<TUser>
                 EmailCodeSignInMap.IsMapped(sp),
                 emailConfirmed),
             SignInMethod.Password);
-    }
-
-    private static LoggingAccountSecurityEmailSender<TUser> CreateLoggingSecurityEmailSender(IServiceProvider sp)
-    {
-        var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
-        loggerFactory.CreateLogger(AuthEndpointsModules.LogCategory).LogWarning(
-            "IAccountSecurityEmailSender<{User}> is not registered. Password-set notices are logged and not sent. Register an implementation to deliver them.",
-            typeof(TUser).Name);
-        return ActivatorUtilities.CreateInstance<LoggingAccountSecurityEmailSender<TUser>>(sp);
     }
 
     internal static async Task SendConfirmationEmailAsync(
@@ -780,22 +721,6 @@ public class IdentityApiEndpoints<TUser>
             ?? throw new NotSupportedException($"Could not find endpoint named '{confirmEmailEndpointName}'.");
 
         await emailSender.SendConfirmationLinkAsync(user, email, HtmlEncoder.Default.Encode(confirmEmailUrl));
-    }
-
-    private static ProblemHttpResult CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult result)
-    {
-        if (result.RequiresTwoFactor)
-        {
-            return TypedResults.Problem(
-                title: "RequiresTwoFactor",
-                detail: "Two-factor authentication is required.",
-                statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        return TypedResults.Problem(
-            title: "Unauthorized",
-            detail: "Invalid credentials.",
-            statusCode: StatusCodes.Status401Unauthorized);
     }
 
     private static ValidationProblem CreateValidationProblem(string errorCode, string errorDescription) =>

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.SignIn;
 using SignInMethod = AuthEndpoints.SignInMethod;
@@ -7,10 +8,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.External.OAuth;
 
-public static class ExternalAccountEndpoints<TUser>
+internal static class ExternalAccountEndpoints<TUser>
     where TUser : class, new()
 {
     /// <summary>
@@ -33,16 +35,19 @@ public static class ExternalAccountEndpoints<TUser>
         return Results.Ok(items);
     }
 
-    public static async Task<IResult> ListLogins(UserManager<TUser> userManager, HttpContext httpContext)
+    // Keep a parameter besides HttpContext: a method taking only HttpContext binds to MapGet(string, RequestDelegate),
+    // which ignores the returned result.
+    public static async Task<IResult> ListLogins(ClaimsPrincipal principal, HttpContext httpContext)
     {
-        var user = await userManager.GetUserAsync(httpContext.User);
+        var userManager = httpContext.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
             return Results.Unauthorized();
         }
 
         var logins = await userManager.GetLoginsAsync(user);
-        return Results.Ok(logins.Select(l => new ExternalLoginListItem(l.LoginProvider, l.ProviderKey, l.ProviderDisplayName)));
+        return Results.Ok(logins.Select(l => new ExternalLoginListItem(l.LoginProvider, l.ProviderKey, l.ProviderDisplayName)).ToList());
     }
 
     public static async Task<IResult> StartLink(
@@ -174,11 +179,11 @@ public static class ExternalAccountEndpoints<TUser>
     public static async Task<IResult> RemoveLogin(
         [FromRoute] string loginProvider,
         [FromRoute] string providerKey,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager,
         IOptions<IdentityOptions> identityOptions,
         HttpContext httpContext)
     {
+        var userManager = httpContext.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = httpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var user = await userManager.GetUserAsync(httpContext.User);
         if (user is null)
         {

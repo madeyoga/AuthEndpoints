@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.ReAuth;
 
-public static class ReAuthEndpoints<TUser>
+internal static class ReAuthEndpoints<TUser>
     where TUser : class, new()
 {
     public static Task<Results<Ok<AuthMethodsResponse>, UnauthorizedHttpResult>> AuthMethods(
@@ -49,10 +49,12 @@ public static class ReAuthEndpoints<TUser>
             emailCode = await EmailCodeReAuthGate.IsAvailableAsync(userManager, user, options);
         }
 
+        // Recovery codes are a second factor: they prove nothing while two-factor authentication is off.
+        var twoFactorEnabled = await userManager.GetTwoFactorEnabledAsync(user);
         return TypedResults.Ok(new AuthMethodsResponse(
             Password: await userManager.HasPasswordAsync(user),
-            Authenticator: await userManager.GetTwoFactorEnabledAsync(user),
-            RecoveryCodes: recoveryCodesLeft > 0,
+            Authenticator: twoFactorEnabled,
+            RecoveryCodes: twoFactorEnabled && recoveryCodesLeft > 0,
             Passkeys: passkeyCount > 0,
             PasskeyCount: passkeyCount,
             EmailCode: emailCode));
@@ -63,12 +65,15 @@ public static class ReAuthEndpoints<TUser>
         CancellationToken cancellationToken)
         => EmailCodeReAuthEndpoints<TUser>.Send(context, cancellationToken);
 
+    // Keep a parameter besides HttpContext: a method taking only HttpContext binds to MapPost(string, RequestDelegate),
+    // which ignores the returned result.
     public static async Task<Results<ContentHttpResult, UnauthorizedHttpResult, NotFound>> PasskeyOptions(
-        HttpContext context,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        ClaimsPrincipal principal,
+        HttpContext context)
     {
-        var user = await userManager.GetUserAsync(context.User);
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
+        var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
             return TypedResults.Unauthorized();
@@ -80,10 +85,10 @@ public static class ReAuthEndpoints<TUser>
 
     public static async Task<Results<Ok<ConfirmIdentityResponse>, UnauthorizedHttpResult, BadRequest<string>, ProblemHttpResult>> ConfirmIdentity(
         [FromBody] ConfirmIdentityRequest request,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager,
         HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var tokenService = context.RequestServices.GetRequiredService<ReAuthTokenService>();
         var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
         var reAuthOptions = context.RequestServices.GetRequiredService<IOptions<AuthEndpointsReAuthOptions>>().Value;
@@ -104,6 +109,12 @@ public static class ReAuthEndpoints<TUser>
         {
             return TypedResults.BadRequest(
                 "Provide exactly one of Password, TwoFactorCode, TwoFactorRecoveryCode, CredentialJson, or EmailCode.");
+        }
+
+        // A locked-out account gets no step-up, whatever the proof.
+        if (userManager.SupportsUserLockout && await userManager.IsLockedOutAsync(user))
+        {
+            return TypedResults.Unauthorized();
         }
 
         var valid = false;
@@ -144,11 +155,18 @@ public static class ReAuthEndpoints<TUser>
                 user,
                 userManager.Options.Tokens.AuthenticatorTokenProvider,
                 request.TwoFactorCode);
+            await CountTwoFactorAttemptAsync(userManager, user, valid);
         }
         else if (!string.IsNullOrEmpty(request.TwoFactorRecoveryCode))
         {
+            if (!await userManager.GetTwoFactorEnabledAsync(user))
+            {
+                return TypedResults.Unauthorized();
+            }
+
             var redeemResult = await userManager.RedeemTwoFactorRecoveryCodeAsync(user, request.TwoFactorRecoveryCode);
             valid = redeemResult.Succeeded;
+            await CountTwoFactorAttemptAsync(userManager, user, valid);
         }
         else if (!string.IsNullOrEmpty(request.Password))
         {
@@ -194,6 +212,27 @@ public static class ReAuthEndpoints<TUser>
 
         var reauthToken = tokenService.CreateToken(claims);
         return TypedResults.Ok(new ConfirmIdentityResponse { ReauthToken = reauthToken });
+    }
+
+    /// <summary>
+    /// Counts an authenticator or recovery-code proof toward lockout, as two-factor sign-in does:
+    /// a failure is an access failure and a success resets the count.
+    /// </summary>
+    private static async Task CountTwoFactorAttemptAsync(UserManager<TUser> userManager, TUser user, bool valid)
+    {
+        if (!userManager.SupportsUserLockout)
+        {
+            return;
+        }
+
+        if (valid)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
+        }
+        else
+        {
+            await userManager.AccessFailedAsync(user);
+        }
     }
 
     /// <summary>

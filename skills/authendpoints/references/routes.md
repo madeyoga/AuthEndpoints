@@ -1,6 +1,6 @@
-# Call the password facade routes
+# Call the MapAuthEndpoints routes
 
-Paths below use `Path` (default `/auth`). A host that changes `Path` uses that prefix. Management routes list the schemes `AddIdentityApiEndpoints` registered: `Identity.Application` and `Identity.Bearer`. A JWT session also lists the JWT bearer scheme `Bearer`. Cookie `POST /auth/logout` uses the default authorization policy, so its `AuthenticationSchemes` value is empty. A ReAuth cookie or an `X-AuthEndpoints-Reauth` token is a step-up proof. Management routes still require one of the schemes above.
+Paths below use `/auth`, as in `MapAuthEndpoints<AppUser>("/auth", AuthEndpointsSession.Cookie)` with `.AddPassword()`. A host that passes another path uses that prefix. Management routes list the schemes `AddIdentityApiEndpoints` registered: `Identity.Application` and `Identity.Bearer`. A JWT session also lists the JWT bearer scheme `Bearer`. Cookie `POST /auth/logout` uses the default authorization policy, so its `AuthenticationSchemes` value is empty. A ReAuth cookie or an `X-AuthEndpoints-Reauth` token is a step-up proof. Management routes still require one of the schemes above.
 
 `POST /auth/register` takes `{ "email", "password" }`. A new address and an address that already exists both return an empty `200` and leave the user signed out. An existing address also sends that owner a registration-attempt email. A password that fails the Identity rules is `400`, and that body is the same whether the address exists. `POST /auth/login` takes Identity `LoginRequest`: `email`, `password`, and optional `twoFactorCode` or `twoFactorRecoveryCode`. Login skips antiforgery. Lockout is on. The login rate limit is `AuthEndpoints.Login` (10 tokens per IP, 2 tokens restored every 10 seconds).
 
@@ -27,15 +27,15 @@ Paths below use `Path` (default `/auth`). A host that changes `Path` uses that p
 
 `GET /auth/manage/2fa` returns `isTwoFactorEnabled` and `recoveryCodesLeft`. `POST /auth/manage/2fa` changes the security stamp. It refreshes a cookie session and renews the ReAuth proof for the new stamp with the original expiry, so enabling 2FA after `{}` needs no second step-up. A ReAuth cookie is reissued. A token sent in `X-AuthEndpoints-Reauth` comes back renewed in the `X-AuthEndpoints-Reauth` response header. The old token then gets `403`. A cross-origin browser client needs `WithExposedHeaders("X-AuthEndpoints-Reauth")` in its CORS policy to read it.
 
-`POST /auth/manage/password` sets a first password. It returns `404` when password sign-in is not mapped, and `400` when the account already has a password. Change an existing password with `POST /auth/manage/info`. Changing or setting a password keeps the acting cookie session and its ReAuth proof. Other sessions end. An account without an email gets no `SendPasswordSetAsync` call.
+`POST /auth/manage/password` sets a first password. It returns `404` when password sign-in is not mapped, and `400` when the account already has a password. Change an existing password with `POST /auth/manage/info`. Changing or setting a password keeps the acting cookie session and its ReAuth proof. Other sessions end. It raises `AccountSecurityEventKind.PasswordSet` on `IAccountSecurityNotifier<TUser>`, with a null `Email` when the account has none.
 
-`DELETE /auth/manage/password` removes the password. It returns `400 LastSignInMethod` unless a passkey, an external login, or email code (mapped, confirmed email) remains, `400 NoPassword` without a password, and `404` when password sign-in is not mapped. Success keeps the acting cookie session and renews its ReAuth proof. Other sessions end. The notice is `IAccountSecurityEmailSender<TUser>.SendPasswordRemovedAsync`. `LoggingAccountSecurityEmailSender<TUser>` logs it and does not send mail. A sender that does not implement the method does nothing. An account without an email gets no call.
+`DELETE /auth/manage/password` removes the password. It returns `400 LastSignInMethod` unless a passkey, an external login, or email code (mapped, confirmed email) remains, `400 NoPassword` without a password, and `404` when password sign-in is not mapped. Success keeps the acting cookie session and renews its ReAuth proof. Other sessions end. It raises `AccountSecurityEventKind.PasswordRemoved` on `IAccountSecurityNotifier<TUser>`.
 
 `GET /auth/manage/info` returns `"email": null` for an account without an email.
 
 A JWT session uses the same register, recovery, confirm-email, and management routes. It maps `POST /auth/create`, `POST /auth/refresh`, `GET /auth/verify`, and `POST /auth/logout` in place of `POST /auth/login`. Cookie refresh also maps `GET /auth/csrfToken`. Body refresh omits that route. `POST /auth/create` and `POST /auth/refresh` use `AuthEndpoints.Login`.
 
-When `Passkeys.ServerDomain` is set, the same prefix also maps the passkey routes in [passkeys.md](passkeys.md) and `POST /auth/confirmIdentity/passkeyOptions`. `POST /auth/confirmIdentity/emailCode/send` stays unmapped. Email-code send stays unregistered.
+With `.AddPasskeys()`, the same prefix also maps the passkey routes in [passkeys.md](passkeys.md) and `POST /auth/confirmIdentity/passkeyOptions`. With `.AddEmailCode()`, it maps the email-code routes and `POST /auth/confirmIdentity/emailCode/send`. Without it, that send route stays unmapped.
 
 `AccountAbuse` is 10 requests per minute per IP. `ConfirmIdentity` is 20 requests per minute per IP. A rejected request is `429`.
 

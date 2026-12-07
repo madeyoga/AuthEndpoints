@@ -17,6 +17,13 @@ internal readonly record struct SignInMethodFacts(
 /// </summary>
 internal static class SignInMethodPolicy
 {
+    /// <summary>Whether the user has at least one sign-in method.</summary>
+    internal static bool HasAny(SignInMethodFacts facts) =>
+        (facts.HasPassword ? 1 : 0)
+        + facts.PasskeyCount
+        + facts.ExternalLoginCount
+        + (facts.EmailCodeSignInMapped && facts.EmailConfirmed ? 1 : 0) >= 1;
+
     internal static bool CanRemove(SignInMethodFacts facts, SignInMethod removing)
     {
         var emailCode = facts.EmailCodeSignInMapped && facts.EmailConfirmed ? 1 : 0;

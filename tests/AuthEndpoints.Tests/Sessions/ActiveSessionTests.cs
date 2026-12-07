@@ -177,7 +177,7 @@ public class ActiveSessionTests
     }
 
     [Fact]
-    public async Task Cleanup_DeletesRevokedAndExpiredSessions()
+    public async Task Cleanup_DeletesExpiredSessions_AndKeepsRevokedOnesUntilTheyExpire()
     {
         await using var host = await CookieHost.StartAsync(revalidation: TimeSpan.Zero);
         var email = Email();
@@ -196,17 +196,23 @@ public class ActiveSessionTests
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
         }
 
-        Assert.Equal(2, await ActiveSessionHostedService<ActiveSessionsDbContext>.CleanupOnceAsync(host.App.Services));
+        Assert.Equal(1, await ActiveSessionHostedService.CleanupOnceAsync(host.App.Services));
 
         using (var scope = host.App.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ActiveSessionsDbContext>();
             var ids = await db.Set<ActiveSession>().Select(s => s.Id).ToListAsync();
-            Assert.Single(ids);
-            Assert.DoesNotContain(revokedId, ids);
+            Assert.Equal(2, ids.Count);
+            Assert.Contains(revokedId, ids);
             Assert.DoesNotContain(expiredId, ids);
+
+            // Once the revoked session reaches its own expiry, the next cleanup removes it too.
+            await db.Set<ActiveSession>().Where(s => s.Id == revokedId)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
         }
 
+        Assert.Equal(1, await ActiveSessionHostedService.CleanupOnceAsync(host.App.Services));
+        Assert.Single(await host.ListAsync(keep));
         Assert.Equal(HttpStatusCode.OK, (await host.GetAsync(keep, "/identity/manage/info")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.GetAsync(expired, "/identity/manage/info")).StatusCode);
     }
@@ -221,8 +227,8 @@ public class ActiveSessionTests
             await using var db = new ActiveSessionsDbContext(options);
             await db.Database.EnsureCreatedAsync();
             var time = new ManualTime(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-            var store = new ActiveSessionStore<ActiveSessionsDbContext>(
-                db,
+            var store = new ActiveSessionService(
+                new ActiveSessionStore<ActiveSessionsDbContext>(db),
                 time,
                 Options.Create(new ActiveSessionOptions { LastSeenUpdateInterval = TimeSpan.FromMinutes(5) }));
 
@@ -266,7 +272,7 @@ public class ActiveSessionTests
 
         using (var scope = host.App.Services.CreateScope())
         {
-            var store = scope.ServiceProvider.GetRequiredService<IActiveSessionStore>();
+            var store = scope.ServiceProvider.GetRequiredService<ActiveSessionService>();
             var userId = (await scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>().FindByEmailAsync(email))!.Id;
             Assert.True(await store.RevokeAsync(userId, session.Id));
         }
@@ -293,7 +299,7 @@ public class ActiveSessionTests
 
         using (var scope = host.App.Services.CreateScope())
         {
-            var store = scope.ServiceProvider.GetRequiredService<IActiveSessionStore>();
+            var store = scope.ServiceProvider.GetRequiredService<ActiveSessionService>();
             var current = Assert.Single(await host.ListAsync(access), s => s.Current).Id;
             var userId = (await scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>().FindByEmailAsync(email))!.Id;
             Assert.Equal(1, await store.RevokeOthersAsync(userId, current));
@@ -317,7 +323,7 @@ public class ActiveSessionTests
         builder.WebHost.UseTestServer();
         builder.Services.AddDbContext<TestDbContext>(o => o.UseInMemoryDatabase($"sessions-missing-{Guid.NewGuid():N}"));
         builder.Services.AddIdentityApiEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
-        builder.Services.AddActiveSessions<TestAppUser, TestDbContext>();
+        builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddActiveSessions<TestAppUser>();
         await using var app = builder.Build();
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => app.StartAsync());
         Assert.Contains("UseActiveSessions", error.Message, StringComparison.Ordinal);
@@ -416,7 +422,7 @@ public class ActiveSessionTests
                 .AddInterceptors(racing)
                 .Options;
             await using var racedDb = new ActiveSessionsDbContext(options);
-            var raced = new ActiveSessionStore<ActiveSessionsDbContext>(racedDb, TimeProvider.System, Options.Create(new ActiveSessionOptions()));
+            var raced = new ActiveSessionService(new ActiveSessionStore<ActiveSessionsDbContext>(racedDb), TimeProvider.System, Options.Create(new ActiveSessionOptions()));
 
             await raced.CreateAsync("race", "u1", "ua", "stamp", expires);
 
@@ -442,8 +448,7 @@ public class ActiveSessionTests
 
         var result = await ActiveSessionEndpoints<TestAppUser>.RevokeOthers(
             context,
-            users,
-            scope.ServiceProvider.GetRequiredService<IActiveSessionStore>());
+            scope.ServiceProvider.GetRequiredService<ActiveSessionService>());
 
         Assert.IsType<Conflict>(result.Result);
         Assert.Equal(1, await host.CountActiveAsync(email));
@@ -461,7 +466,7 @@ public class ActiveSessionTests
         using (var scope = host.App.Services.CreateScope())
         {
             var userId = (await scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>().FindByEmailAsync(email))!.Id;
-            Assert.True(await scope.ServiceProvider.GetRequiredService<IActiveSessionStore>().RevokeAsync(userId, sessionId));
+            Assert.True(await scope.ServiceProvider.GetRequiredService<ActiveSessionService>().RevokeAsync(userId, sessionId));
         }
 
         // Access tokens are self-contained: the revoked session's token is accepted until it expires.
@@ -470,7 +475,7 @@ public class ActiveSessionTests
         Assert.False((await host.Client.PostAsJsonAsync("/auth/refresh", new { refreshToken = refresh })).IsSuccessStatusCode);
     }
 
-    private static async Task WithStoreAsync(Func<ActiveSessionStore<ActiveSessionsDbContext>, ActiveSessionsDbContext, string, Task> test)
+    private static async Task WithStoreAsync(Func<ActiveSessionService, ActiveSessionsDbContext, string, Task> test)
     {
         var path = Path.Combine(Path.GetTempPath(), $"ae-sessions-store-{Guid.NewGuid():N}.sqlite");
         try
@@ -478,7 +483,7 @@ public class ActiveSessionTests
             var options = new DbContextOptionsBuilder<ActiveSessionsDbContext>().UseSqlite($"Data Source={path}").Options;
             await using var db = new ActiveSessionsDbContext(options);
             await db.Database.EnsureCreatedAsync();
-            var store = new ActiveSessionStore<ActiveSessionsDbContext>(db, TimeProvider.System, Options.Create(new ActiveSessionOptions()));
+            var store = new ActiveSessionService(new ActiveSessionStore<ActiveSessionsDbContext>(db), TimeProvider.System, Options.Create(new ActiveSessionOptions()));
             await test(store, db, path);
         }
         finally
@@ -640,7 +645,7 @@ public class ActiveSessionTests
             builder.Services.AddDbContext<ActiveSessionsDbContext>(o => o.UseSqlite($"Data Source={path};Default Timeout=30"));
             builder.Services.AddSingleton<IEmailSender<TestAppUser>>(mail);
             builder.Services.AddSingleton<IEmailCodeSender<TestAppUser>>(mail);
-            builder.Services.AddSingleton<IAccountSecurityEmailSender<TestAppUser>>(mail);
+            builder.Services.AddSingleton<IAccountSecurityNotifier<TestAppUser>>(mail);
             builder.Services
                 .AddIdentityApiEndpoints<TestAppUser>(options =>
                 {
@@ -661,7 +666,7 @@ public class ActiveSessionTests
             builder.Services.AddCookieSessionEndpoints();
             builder.Services.AddBearerSessionEndpoints();
             builder.Services.AddAccountManagementEndpoints();
-            builder.Services.AddEmailCodeEndpoints<TestAppUser, ActiveSessionsDbContext>(o =>
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, ActiveSessionsDbContext>().AddEmailCodeEndpoints<TestAppUser>(o =>
             {
                 o.ResendCooldown = TimeSpan.Zero;
                 o.SendsPerIpPerMinute = 100;
@@ -677,7 +682,7 @@ public class ActiveSessionTests
                 builder.Services.ConfigureApplicationCookie(o => o.EventsType = typeof(CountingCookieEvents));
             }
 
-            builder.Services.AddActiveSessions<TestAppUser, ActiveSessionsDbContext>(o =>
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, ActiveSessionsDbContext>().AddActiveSessions<TestAppUser>(o =>
             {
                 if (revalidation is { } interval)
                 {
@@ -820,21 +825,19 @@ public class ActiveSessionTests
             builder.WebHost.UseTestServer();
             builder.Services.AddDbContext<ActiveSessionsDbContext>(o => o.UseSqlite($"Data Source={path};Default Timeout=30"));
             builder.Services.AddSingleton<IEmailSender<TestAppUser>>(new CapturingEmailSender());
-            builder.Services.AddPasswordAuth<TestAppUser, ActiveSessionsDbContext>(o =>
-            {
-                o.Session = AuthEndpointsSession.Jwt;
-                o.Jwt = jwt =>
+            builder.Services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<ActiveSessionsDbContext>()
+                .AddPassword()
+                .AddJwt(jwt =>
                 {
                     jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
                     jwt.RefreshTokenTransport = RefreshTokenTransport.Body;
-                };
-            });
-            builder.Services.AddActiveSessions<TestAppUser, ActiveSessionsDbContext>();
+                });
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, ActiveSessionsDbContext>().AddActiveSessions<TestAppUser>();
 
             var app = builder.Build();
             await CreateDatabaseAsync(app);
             app.UseAuthEndpoints();
-            app.MapPasswordAuth<TestAppUser>();
+            app.MapAuthEndpoints<TestAppUser>("/auth", AuthEndpointsSession.Jwt);
             app.MapGroup("/auth").MapActiveSessionEndpoints<TestAppUser>();
             await app.StartAsync();
             return new JwtHost(app, path);

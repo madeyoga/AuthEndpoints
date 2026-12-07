@@ -43,10 +43,20 @@ public static class AuthCompositionEndpointRouteBuilderExtensions
                 ? endpoints.MapJwtPasswordEndpoints<TUser>()
                 : endpoints.MapPasswordSignInEndpoints<TUser>(session));
         }
+        else
+        {
+            SkippedRoutes.Log(endpoints, session == AuthEndpointsSession.Jwt
+                ? SkippedRoutes.JwtPasswordSignIn
+                : SkippedRoutes.PasswordSignIn);
+        }
 
         if (features.EmailCode.CanSignIn)
         {
             builders.Add(endpoints.MapEmailCodeSignInEndpoints<TUser>(session));
+        }
+        else
+        {
+            SkippedRoutes.Log(endpoints, SkippedRoutes.EmailCodeSignIn);
         }
 
         if (features.Passkeys.CanAuthenticate)
@@ -55,6 +65,10 @@ public static class AuthCompositionEndpointRouteBuilderExtensions
                 endpoints,
                 completer,
                 nameof(MapSignInEndpoints)));
+        }
+        else
+        {
+            SkippedRoutes.Log(endpoints, SkippedRoutes.PasskeySignIn);
         }
 
         if (features.Passkeys.CanSignUp)
@@ -67,6 +81,10 @@ public static class AuthCompositionEndpointRouteBuilderExtensions
                 honorDefault: false,
                 nameof(MapSignInEndpoints),
                 warn: false));
+        }
+        else
+        {
+            SkippedRoutes.Log(endpoints, SkippedRoutes.PasskeySignUp);
         }
 
         builders.Add(session switch
@@ -92,6 +110,21 @@ public static class AuthCompositionEndpointRouteBuilderExtensions
         string? sharedPath = null)
         where TUser : class, new()
     {
+        return MapSharedAuthEndpointsCore<TUser>(endpoints, sharedPath, onlySession: null);
+    }
+
+    /// <param name="endpoints">The builder to map on.</param>
+    /// <param name="sharedPath">A prefix for the shared routes, or null or empty for none.</param>
+    /// <param name="onlySession">
+    /// The one session these shared routes serve, or null when they serve every session.
+    /// With one session, passkey register options follow that session's antiforgery rule.
+    /// </param>
+    internal static IEndpointConventionBuilder MapSharedAuthEndpointsCore<TUser>(
+        IEndpointRouteBuilder endpoints,
+        string? sharedPath,
+        AuthEndpointsSession? onlySession)
+        where TUser : class, new()
+    {
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var target = string.IsNullOrWhiteSpace(sharedPath)
@@ -106,31 +139,60 @@ public static class AuthCompositionEndpointRouteBuilderExtensions
             builders.Add(target.MapPasswordSignUpEndpoints<TUser>());
             mappedConfirm = true;
         }
+        else
+        {
+            SkippedRoutes.Log(target, SkippedRoutes.PasswordSignUp);
+        }
 
         if (features.Password.CanRecover)
         {
             builders.Add(target.MapPasswordRecoveryEndpoints<TUser>());
+        }
+        else
+        {
+            SkippedRoutes.Log(target, SkippedRoutes.PasswordRecovery);
         }
 
         if (features.EmailCode.CanSend)
         {
             builders.Add(target.MapEmailCodeSendEndpoints<TUser>());
         }
+        else
+        {
+            SkippedRoutes.Log(target, SkippedRoutes.EmailCodeSend);
+        }
 
         if (features.Passkeys.CanRequestRegisterOptions)
         {
-            builders.Add(target.MapPasskeyRegisterOptionsEndpoints<TUser>());
+            builders.Add(onlySession is { } session
+                ? PasskeyApiEndpointRouteBuilderExtensions.MapPasskeyRegisterOptionsCore<TUser>(
+                    target,
+                    session,
+                    nameof(MapSharedAuthEndpoints))
+                : target.MapPasskeyRegisterOptionsEndpoints<TUser>());
+        }
+        else
+        {
+            SkippedRoutes.Log(target, SkippedRoutes.PasskeyRegisterOptions);
         }
 
         if (features.Passkeys.CanManage)
         {
             builders.Add(target.MapPasskeyManagementEndpoints<TUser>());
         }
+        else
+        {
+            SkippedRoutes.Log(target, SkippedRoutes.PasskeyManagement);
+        }
 
         if (features.AccountManagement)
         {
             builders.Add(target.MapAccountManagementEndpoints<TUser>());
             mappedConfirm = true;
+        }
+        else
+        {
+            SkippedRoutes.Log(target, SkippedRoutes.AccountManagement);
         }
 
         if (!mappedConfirm)

@@ -2,7 +2,7 @@
 
 Cookie sessions and JWT cookie refresh need antiforgery on unsafe methods that change an existing session. Login, register, forgot-password, reset-password, and both email-code routes skip antiforgery.
 
-1. `GET /auth/csrfToken` returns `{ "csrfToken" }` and sets the antiforgery cookie. JWT body refresh has no such route. The 3.x cookie facade uses `GET /identity/csrfToken`. The 3.x JWT prefix uses `GET {Jwt.Path}/csrfToken` (default `/auth/csrfToken`) when refresh transport is `Cookie`.
+1. `GET /auth/csrfToken` returns `{ "csrfToken" }` and sets the antiforgery cookie. Identity bearer and JWT body refresh have no such route. A composed host serves it under the prefix of each cookie or JWT cookie-refresh session map.
 2. Send that value in the antiforgery header.
 3. Send cookies (`credentials: "include"`, or Axios `withCredentials`).
 
@@ -14,7 +14,7 @@ Add a host or package token scheme with `services.Configure<AuthEndpointsAntifor
 
 `RequireAntiforgery(allowBearer: false)` on a route or group requires the token from every caller, including a valid bearer, and ignores the list. Use it for routes a token must never call, such as consent approval or account deletion. `RequireAntiforgery()` keeps the bearer skip.
 
-Anonymous passkey ceremonies (`POST /passkeys/requestOptions`, `POST /passkeys/register/options`, `POST /passkeys/register`, `POST /passkeys/login`) require the token for a cookie session and for JWT cookie refresh. Identity bearer and JWT body refresh omit the filter on those four routes. Pass `AuthEndpointsSession` to `MapPasskeySignInEndpoints` or `MapPasskeySignUpEndpoints` to select that rule. With no session argument, antiforgery follows `SignInCompletionOptions.Default` when `IdentityPasskeySignInCompleter<TUser>` is still the registered passkey completer. With no default, the token stays required. A custom `IPasskeySignInCompleter<TUser>` keeps the token on those parameterless maps. Signed-in passkey changes always attach the filter. The bearer-header skip above still applies.
+Anonymous passkey ceremonies (`POST /passkeys/requestOptions`, `POST /passkeys/register/options`, `POST /passkeys/register`, `POST /passkeys/login`) require the token for a cookie session and for JWT cookie refresh. Identity bearer and JWT body refresh omit the filter on those four routes. Pass `AuthEndpointsSession` to `MapPasskeySignInEndpoints` or `MapPasskeySignUpEndpoints` to select that rule. With no session argument, antiforgery follows `SignInCompletionOptions.Default`. With no default, the token stays required. Signed-in passkey changes always attach the filter. The bearer-header skip above still applies.
 
 `MapBearerAuthEndpoints` maps no `csrfToken` route.
 

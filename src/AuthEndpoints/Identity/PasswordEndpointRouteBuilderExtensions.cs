@@ -37,39 +37,10 @@ public static class PasswordEndpointRouteBuilderExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
         return MapPasswordSignInCore<TUser>(
             endpoints,
-            PasswordLoginMode.Cookie,
-            completer: null,
+            SignInCompleters.Cookie,
             nameof(MapPasswordSignInEndpoints),
             warn: true,
             honorDefault: true);
-    }
-
-    /// <summary>
-    /// Maps <c>POST /login</c> for an explicit <paramref name="login"/> mode.
-    /// <see cref="PasswordLoginMode.None"/> is rejected: this map exists to finish in a session.
-    /// An explicit mode keeps the 3.4.1 <c>PasswordSignInAsync</c> handler.
-    /// </summary>
-    public static IEndpointConventionBuilder MapPasswordSignInEndpoints<TUser>(
-        this IEndpointRouteBuilder endpoints,
-        PasswordLoginMode login)
-        where TUser : class, new()
-    {
-        ArgumentNullException.ThrowIfNull(endpoints);
-        if (login == PasswordLoginMode.None)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(login),
-                login,
-                "MapPasswordSignInEndpoints maps POST /login. Pass Cookie or IdentityBearer.");
-        }
-
-        return MapPasswordSignInCore<TUser>(
-            endpoints,
-            login,
-            completer: null,
-            nameof(MapPasswordSignInEndpoints),
-            warn: true,
-            honorDefault: false);
     }
 
     /// <summary>
@@ -83,7 +54,6 @@ public static class PasswordEndpointRouteBuilderExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
         return MapPasswordSignInCore<TUser>(
             endpoints,
-            PasswordLoginMode.Cookie,
             SignInCompleterMap.FromSession(session),
             nameof(MapPasswordSignInEndpoints),
             warn: true,
@@ -102,7 +72,6 @@ public static class PasswordEndpointRouteBuilderExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(completer);
         return MapPasswordSignInCore<TUser>(
             endpoints,
-            PasswordLoginMode.Cookie,
             completer,
             nameof(MapPasswordSignInEndpoints),
             warn: true,
@@ -142,10 +111,13 @@ public static class PasswordEndpointRouteBuilderExtensions
         return group;
     }
 
+    /// <summary>
+    /// Maps <c>POST /login</c> through the shared password sign-in, finished by <paramref name="completer"/>.
+    /// With <paramref name="honorDefault"/>, a configured <see cref="SignInCompletionOptions.Default"/> wins.
+    /// </summary>
     internal static IEndpointConventionBuilder MapPasswordSignInCore<TUser>(
         IEndpointRouteBuilder endpoints,
-        PasswordLoginMode login,
-        string? completer,
+        string completer,
         string mapMethod,
         bool warn,
         bool honorDefault)
@@ -159,46 +131,18 @@ public static class PasswordEndpointRouteBuilderExtensions
                 mapMethod);
         }
 
-        var choice = honorDefault
-            ? ResolvePasswordCompleter(endpoints, login, completer, honorDefault: true)
-            : new PasswordCompleterChoice(completer, AllowUnregisteredBuiltIn: false);
-
-        if (choice.Name is null && login == PasswordLoginMode.None)
+        if (honorDefault)
         {
-            return EmptyEndpointConventionBuilder.Instance;
+            var configured = endpoints.ServiceProvider.GetService<IOptions<SignInCompletionOptions>>()?.Value.Default;
+            if (!string.IsNullOrWhiteSpace(configured))
+            {
+                completer = configured;
+            }
         }
 
         var group = endpoints.MapGroup("");
-        IdentityEndpointRoutes.MapPasswordLogin<TUser>(
-            group,
-            login,
-            mapMethod,
-            choice.Name,
-            choice.AllowUnregisteredBuiltIn);
+        IdentityEndpointRoutes.MapPasswordLogin<TUser>(group, completer, mapMethod);
         return group;
-    }
-
-    internal static PasswordCompleterChoice ResolvePasswordCompleter(
-        IEndpointRouteBuilder endpoints,
-        PasswordLoginMode login,
-        string? completer,
-        bool honorDefault)
-    {
-        if (completer is not null || !honorDefault || login == PasswordLoginMode.None)
-        {
-            return new PasswordCompleterChoice(completer, AllowUnregisteredBuiltIn: false);
-        }
-
-        var configured = endpoints.ServiceProvider.GetService<IOptions<SignInCompletionOptions>>()?.Value.Default;
-        if (!string.IsNullOrWhiteSpace(configured))
-        {
-            return new PasswordCompleterChoice(configured, AllowUnregisteredBuiltIn: false);
-        }
-
-        var builtIn = login == PasswordLoginMode.IdentityBearer
-            ? SignInCompleters.IdentityBearer
-            : SignInCompleters.Cookie;
-        return new PasswordCompleterChoice(builtIn, AllowUnregisteredBuiltIn: true);
     }
 
     internal static IEndpointConventionBuilder MapPasswordRecoveryCore<TUser>(
@@ -222,4 +166,3 @@ public static class PasswordEndpointRouteBuilderExtensions
     }
 }
 
-internal readonly record struct PasswordCompleterChoice(string? Name, bool AllowUnregisteredBuiltIn);

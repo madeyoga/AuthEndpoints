@@ -1,20 +1,18 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using AuthEndpoints.SignIn;
-using System.Reflection;
 using AuthEndpoints.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.EmailCode;
 
-public static class EmailCodeEndpoints<TUser>
+internal static class EmailCodeEndpoints<TUser>
     where TUser : class, new()
 {
     public static async Task<Results<Ok<EmailCodeSendResponse>, ValidationProblem>> Send(
@@ -27,7 +25,7 @@ public static class EmailCodeEndpoints<TUser>
         var services = httpContext.RequestServices;
         var userManager = services.GetRequiredService<UserManager<TUser>>();
         var options = services.GetRequiredService<IOptions<EmailCodeOptions>>().Value;
-        var store = services.GetRequiredService<IEmailCodeStore>();
+        var store = services.GetRequiredService<EmailCodeService>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(EmailCodeLog.Category);
         var response = new EmailCodeSendResponse(
             (int)options.CodeLifetime.TotalSeconds,
@@ -78,35 +76,14 @@ public static class EmailCodeEndpoints<TUser>
             }
         }
 
-        EmailCodeIssueResult issued;
-        try
-        {
-            issued = await store.IssueAsync(
-                email,
-                eligible ? userId : null,
-                eligible ? stamp : null,
-                EmailCodeRowPurpose.SignIn,
-                rememberSignupEmail,
-                cancellationToken);
-        }
-        catch (Exception ex) when (IsTransientTransactionConflict(ex, cancellationToken))
-        {
-            try
-            {
-                issued = await store.IssueAsync(
-                    email,
-                    eligible ? userId : null,
-                    eligible ? stamp : null,
-                    EmailCodeRowPurpose.SignIn,
-                    rememberSignupEmail,
-                    cancellationToken);
-            }
-            catch (Exception retryEx) when (IsTransientTransactionConflict(retryEx, cancellationToken))
-            {
-                EmailCodeLog.SendSuppressed(logger, userId, hashPrefix, "conflict");
-                return TypedResults.Ok(response);
-            }
-        }
+        // The store retries a deadlock or serialization failure itself, and reports one that persists as "conflict".
+        var issued = await store.IssueAsync(
+            email,
+            eligible ? userId : null,
+            eligible ? stamp : null,
+            EmailCodeRowPurpose.SignIn,
+            rememberSignupEmail,
+            cancellationToken);
 
         if (issued.Suppressed)
         {
@@ -164,8 +141,7 @@ public static class EmailCodeEndpoints<TUser>
         var userManager = services.GetRequiredService<UserManager<TUser>>();
         var signInManager = services.GetRequiredService<SignInManager<TUser>>();
         var options = services.GetRequiredService<IOptions<EmailCodeOptions>>().Value;
-        var store = services.GetRequiredService<IEmailCodeStore>();
-        var completer = services.GetRequiredService<IEmailCodeSignInCompleter<TUser>>();
+        var store = services.GetRequiredService<EmailCodeService>();
         var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(EmailCodeLog.Category);
 
         if (!TryReadProof(request, options, out var proof))
@@ -327,7 +303,6 @@ public static class EmailCodeEndpoints<TUser>
             httpContext,
             userManager,
             signInManager,
-            completer,
             logger,
             options,
             user!,
@@ -340,7 +315,7 @@ public static class EmailCodeEndpoints<TUser>
 
     private static async Task<ResolvedUser> ResolveUserAsync(
         UserManager<TUser> userManager,
-        IEmailCodeStore store,
+        EmailCodeService store,
         EmailCodeOptions options,
         EmailCodeEntry row,
         EmailCodeProof proof,
@@ -381,8 +356,12 @@ public static class EmailCodeEndpoints<TUser>
             return ResolvedUser.Found(bound);
         }
 
-        var signupEmail = proof.IsToken ? row.SignupEmail?.Trim() : proof.Email;
-        if (!options.AllowSignUp || !SignupEmailMatches(userManager, signupEmail, row.EmailHash))
+        // A sign-up code proves the address it was sent to, not every address that normalizes the same.
+        var sentTo = row.SignupEmail?.Trim();
+        var signupEmail = proof.IsToken ? sentTo : proof.Email;
+        if (!options.AllowSignUp
+            || !SignupEmailMatches(userManager, signupEmail, row.EmailHash)
+            || !SameMailbox(signupEmail, sentTo))
         {
             return await RejectUnknownAsync(store, row, proof, logger, hashPrefix, cancellationToken);
         }
@@ -393,7 +372,8 @@ public static class EmailCodeEndpoints<TUser>
             return ResolvedUser.Signup(signupEmail!);
         }
 
-        if (!await EmailHashMatchesAsync(userManager, existing, row.EmailHash))
+        if (!await EmailHashMatchesAsync(userManager, existing, row.EmailHash)
+            || !SameMailbox(await userManager.GetEmailAsync(existing), sentTo))
         {
             await store.TryConsumeAsync(row, cancellationToken);
             EmailCodeLog.VerifyFailed(
@@ -408,7 +388,7 @@ public static class EmailCodeEndpoints<TUser>
     }
 
     private static async Task<ResolvedUser> RejectUnknownAsync(
-        IEmailCodeStore store,
+        EmailCodeService store,
         EmailCodeEntry row,
         EmailCodeProof proof,
         ILogger logger,
@@ -485,24 +465,24 @@ public static class EmailCodeEndpoints<TUser>
 
             if (created.Errors.Any(error => error.Code is "DuplicateUserName" or "DuplicateEmail"))
             {
-                return await DuplicateOrFailAsync(userManager, userStore, user, email);
+                return await DuplicateOrFailAsync(userManager, user, email);
             }
 
             return SignupCreateResult.Fail();
         }
-        catch (DbUpdateException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested
+            && services.GetService<IUserCreateFailureHandler<TUser>>() is { } handler
+            && handler.TryRecover(user, ex))
         {
-            return await DuplicateOrFailAsync(userManager, userStore, user, email);
+            return await DuplicateOrFailAsync(userManager, user, email);
         }
     }
 
     private static async Task<SignupCreateResult> DuplicateOrFailAsync(
         UserManager<TUser> userManager,
-        IUserStore<TUser> userStore,
         TUser user,
         string email)
     {
-        DetachTrackedUser(userStore, user);
         var existing = await userManager.FindByEmailAsync(email);
         if (existing is null || ReferenceEquals(existing, user))
         {
@@ -512,23 +492,8 @@ public static class EmailCodeEndpoints<TUser>
         return SignupCreateResult.Duplicate(existing);
     }
 
-    private static void DetachTrackedUser(IUserStore<TUser> userStore, TUser user)
-    {
-        PropertyInfo? contextProperty = userStore.GetType().GetProperty("Context");
-        if (contextProperty?.GetValue(userStore) is not DbContext context)
-        {
-            return;
-        }
-
-        var entry = context.Entry(user);
-        if (entry.State != EntityState.Detached)
-        {
-            entry.State = EntityState.Detached;
-        }
-    }
-
     private static async Task ReleaseConsumedReservationAsync(
-        IEmailCodeStore store,
+        EmailCodeService store,
         EmailCodeEntry row,
         CancellationToken cancellationToken)
     {
@@ -542,7 +507,6 @@ public static class EmailCodeEndpoints<TUser>
         HttpContext httpContext,
         UserManager<TUser> userManager,
         SignInManager<TUser> signInManager,
-        IEmailCodeSignInCompleter<TUser> completer,
         ILogger logger,
         EmailCodeOptions options,
         TUser user,
@@ -593,7 +557,6 @@ public static class EmailCodeEndpoints<TUser>
         var result = await SignInCompletion.CompleteEmailCodeAsync(
             httpContext,
             user,
-            completer,
             isNewUser,
             useCookies,
             useSessionCookies,
@@ -612,6 +575,28 @@ public static class EmailCodeEndpoints<TUser>
         var current = await userManager.GetEmailAsync(user);
         return current is not null
             && string.Equals(EmailHash(userManager, current), emailHash, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether two addresses name the same mailbox: equal except for ASCII letter case. Other characters must match
+    /// exactly, since lookup normalization can fold distinct non-ASCII addresses together.
+    /// </summary>
+    private static bool SameMailbox(string? a, string? b)
+    {
+        if (a is null || b is null || a.Length != b.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < a.Length; i++)
+        {
+            if (a[i] != b[i] && !(char.IsAscii(a[i]) && char.IsAscii(b[i]) && char.ToLowerInvariant(a[i]) == char.ToLowerInvariant(b[i])))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool SignupEmailMatches(UserManager<TUser> userManager, string? email, string emailHash)
@@ -687,12 +672,6 @@ public static class EmailCodeEndpoints<TUser>
 
         var stamp = await userManager.UpdateSecurityStampAsync(user);
         return stamp.Succeeded;
-    }
-
-    private static bool IsTransientTransactionConflict(Exception exception, CancellationToken cancellationToken)
-    {
-        return !cancellationToken.IsCancellationRequested
-            && EmailCodeTransactionFailures.IsDeadlockOrSerializationFailure(exception);
     }
 
     private static string HashPrefix(UserManager<TUser> userManager, string email)

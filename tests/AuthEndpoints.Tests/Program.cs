@@ -22,15 +22,22 @@ var builder = WebApplication.CreateBuilder(args);
 
 var dbName = builder.Configuration["TestDbName"] ?? "AuthEndpointsTests";
 var hostMode = builder.Configuration["AE_HOST_MODE"] ?? "compose";
-var useBearerFacade = string.Equals(hostMode, "bearer-facade", StringComparison.OrdinalIgnoreCase);
-var useCookieFacade = string.Equals(hostMode, "cookie-facade", StringComparison.OrdinalIgnoreCase);
+string[] knownHostModes = ["compose", "split", "external", "builder-cookie", "builder-jwt", "builder-bearer"];
+if (!knownHostModes.Contains(hostMode, StringComparer.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException(
+        $"Unknown AE_HOST_MODE '{hostMode}'. Use one of: {string.Join(", ", knownHostModes)}.");
+}
+
 var useSplit = string.Equals(hostMode, "split", StringComparison.OrdinalIgnoreCase);
-var usePasswordCookie = string.Equals(hostMode, "password-cookie", StringComparison.OrdinalIgnoreCase);
-var usePasswordJwt = string.Equals(hostMode, "password-jwt", StringComparison.OrdinalIgnoreCase);
 var useExternal = string.Equals(hostMode, "external", StringComparison.OrdinalIgnoreCase);
-var usePassword = usePasswordCookie || usePasswordJwt;
-var useFacade = useBearerFacade || useCookieFacade;
-var facadeJwtEnabled = !string.Equals(builder.Configuration["AE_FACADE_JWT"], "false", StringComparison.OrdinalIgnoreCase);
+AuthEndpointsSession? builderSession = hostMode.ToLowerInvariant() switch
+{
+    "builder-cookie" => AuthEndpointsSession.Cookie,
+    "builder-jwt" => AuthEndpointsSession.Jwt,
+    "builder-bearer" => AuthEndpointsSession.IdentityBearer,
+    _ => null,
+};
 var emailCode = IsTruthy(builder.Configuration["AE_EMAIL_CODE"]);
 var emailCodeSignUp = IsTruthy(builder.Configuration["AE_EMAIL_CODE_SIGNUP"]);
 var emailCodeLink = builder.Configuration["AE_EMAIL_CODE_LINK"];
@@ -45,71 +52,35 @@ builder.Services.AddDbContext<TestDbContext>(options =>
 builder.Services.AddSingleton<CapturingEmailSender>();
 builder.Services.AddSingleton<IEmailSender<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
 builder.Services.AddSingleton<IEmailCodeSender<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
-builder.Services.AddSingleton<IAccountSecurityEmailSender<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
+builder.Services.AddSingleton<IAccountSecurityNotifier<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
 builder.Services.AddSingleton<SoftwareWebAuthnAuthenticator>();
 
-if (usePassword)
+if (builderSession is { } session)
 {
+    // AddAuthEndpoints / MapAuthEndpoints. RequireConfirmedAccount follows the library default (true)
+    // unless AE_REQUIRE_CONFIRMED_ACCOUNT is set.
     var confirmed = string.IsNullOrWhiteSpace(builder.Configuration["AE_REQUIRE_CONFIRMED_ACCOUNT"])
         ? true
         : requireConfirmedAccount;
-    builder.Services.AddPasswordAuth<TestAppUser, TestDbContext>(o =>
+    var auth = builder.Services
+        .AddAuthEndpoints<TestAppUser>(o =>
+            ApplyEmailConfirmation(o, confirmEmailRedirectUri, confirmEmailAllowedOrigins))
+        .AddEntityFrameworkStores<TestDbContext>()
+        .ConfigureIdentity(identity => ConfigureTestIdentity(identity, confirmed))
+        .AddPassword()
+        .AddPasskeys(passkeys => passkeys.ServerDomain = "localhost");
+    if (emailCode)
     {
-        o.RequireConfirmedAccount = confirmed;
-        o.Passkeys.ServerDomain = "localhost";
-        o.ConfigureIdentity = identity => ConfigureTestIdentity(identity, confirmed);
-        if (!string.IsNullOrWhiteSpace(confirmEmailRedirectUri))
-        {
-            o.EmailConfirmation.ConfirmEmailRedirectUri = confirmEmailRedirectUri;
-        }
-
-        if (confirmEmailAllowedOrigins.Count > 0)
-        {
-            o.EmailConfirmation.AllowedRedirectOrigins = confirmEmailAllowedOrigins.ToList();
-        }
-
-        if (usePasswordJwt)
-        {
-            o.Session = AuthEndpointsSession.Jwt;
-            o.Jwt = jwt =>
-            {
-                jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
-                if (string.Equals(builder.Configuration["AE_JWT_REFRESH_TRANSPORT"], "Body", StringComparison.OrdinalIgnoreCase))
-                {
-                    jwt.RefreshTokenTransport = RefreshTokenTransport.Body;
-                }
-            };
-        }
-    });
-}
-else if (useFacade)
-{
-    void ConfigureFacade(AuthEndpointsOptions o)
-    {
-        o.RequireConfirmedAccount = requireConfirmedAccount;
-        o.Passkeys.ServerDomain = "localhost";
-        o.ConfigureIdentity = identity => ConfigureTestIdentity(identity, requireConfirmedAccount);
-        o.Jwt.Enabled = facadeJwtEnabled;
-        o.EmailCode.Enabled = emailCode;
-        o.EmailCode.Configure = options => ConfigureEmailCode(options, emailCodeSignUp, emailCodeLink);
-        if (facadeJwtEnabled)
-        {
-            o.Jwt.Configure = jwt =>
-            {
-                jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
-            };
-        }
-
-        ApplyEmailConfirmation(o, confirmEmailRedirectUri, confirmEmailAllowedOrigins);
+        auth.AddEmailCode(options => ConfigureEmailCode(options, emailCodeSignUp, emailCodeLink));
     }
 
-    if (useBearerFacade)
+    if (session == AuthEndpointsSession.Jwt)
     {
-        builder.Services.AddAuthEndpoints<TestAppUser, TestDbContext>(AuthEndpointsSignIn.IdentityBearer, ConfigureFacade);
+        auth.AddJwt(jwt => ConfigureJwt(jwt, builder.Configuration));
     }
-    else
+    else if (session == AuthEndpointsSession.IdentityBearer)
     {
-        builder.Services.AddAuthEndpoints<TestAppUser, TestDbContext>(ConfigureFacade);
+        auth.AddIdentityBearer();
     }
 }
 else if (useExternal)
@@ -121,7 +92,8 @@ else if (useExternal)
     builder.Services.AddPasswordSignInEndpoints();
     builder.Services.AddCookieSessionEndpoints();
     builder.Services.AddAccountManagementEndpoints();
-    builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>(options =>
+    builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>();
+    builder.Services.AddEmailCodeEndpoints<TestAppUser>(options =>
         ConfigureEmailCode(options, emailCodeSignUp, emailCodeLink));
     builder.Services.AddExternalAuthEndpoints<TestAppUser>(options =>
         {
@@ -143,13 +115,12 @@ else if (useSplit)
     builder.Services.AddPasswordEndpoints();
     builder.Services.AddCookieSessionEndpoints();
     builder.Services.AddAccountManagementEndpoints();
-    builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>(options =>
+    builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>();
+    builder.Services.AddEmailCodeEndpoints<TestAppUser>(options =>
         ConfigureEmailCode(options, emailCodeSignUp, emailCodeLink));
     builder.Services.AddPasskeyEndpoints<TestAppUser>();
-    builder.Services.AddJwtEndpoints<TestAppUser, TestDbContext>(options =>
-    {
-        options.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
-    });
+    builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>();
+    builder.Services.AddJwtEndpoints<TestAppUser>(options => ConfigureJwt(options, builder.Configuration));
     builder.Services.AddOptions<AuthEndpointsOptions>()
         .Configure(o => ApplyEmailConfirmation(o, confirmEmailRedirectUri, confirmEmailAllowedOrigins));
 }
@@ -160,10 +131,9 @@ else
         .AddEntityFrameworkStores<TestDbContext>()
         .AddDefaultTokenProviders();
 
-    builder.Services.AddJwtEndpoints<TestAppUser, TestDbContext>(options =>
-    {
-        options.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
-    });
+    builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>();
+
+    builder.Services.AddJwtEndpoints<TestAppUser>(options => ConfigureJwt(options, builder.Configuration));
 
     builder.Services.AddAuthorization();
     builder.Services.AddAntiforgery();
@@ -172,7 +142,8 @@ else
     builder.Services.AddPasskeyEndpoints<TestAppUser>();
     if (emailCode)
     {
-        builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>(options =>
+        builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>();
+        builder.Services.AddEmailCodeEndpoints<TestAppUser>(options =>
             ConfigureEmailCode(options, emailCodeSignUp, emailCodeLink));
     }
     builder.Services.AddOptions<AuthEndpointsOptions>()
@@ -180,7 +151,6 @@ else
 }
 
 ConfigureOpenTelemetry(builder);
-ApplyJwtSession(builder);
 
 var app = builder.Build();
 
@@ -191,15 +161,10 @@ using (var scope = app.Services.CreateScope())
     await db.Database.EnsureCreatedAsync();
 }
 
-if (usePassword)
+if (builderSession is { } mappedSession)
 {
     app.UseAuthEndpoints();
-    app.MapPasswordAuth<TestAppUser>();
-}
-else if (useFacade)
-{
-    app.UseAuthEndpoints();
-    app.MapAuthEndpoints<TestAppUser>();
+    app.MapAuthEndpoints<TestAppUser>(builder.Configuration["AE_BUILDER_PATH"] ?? "/auth", mappedSession);
 }
 else if (useExternal)
 {
@@ -257,41 +222,35 @@ MapTestOnlyEndpoints(app);
 
 app.Run();
 
-static void ApplyJwtSession(WebApplicationBuilder builder)
+static void ConfigureJwt(SimpleJwtOptions options, IConfiguration configuration)
 {
-    var transport = builder.Configuration["AE_JWT_REFRESH_TRANSPORT"];
-    var absolute = builder.Configuration["AE_JWT_ABSOLUTE_LIFETIME"];
-    if (string.IsNullOrWhiteSpace(transport) && string.IsNullOrWhiteSpace(absolute))
+    options.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
+
+    var transport = configuration["AE_JWT_REFRESH_TRANSPORT"];
+    if (string.Equals(transport, "Body", StringComparison.OrdinalIgnoreCase))
+    {
+        options.RefreshTokenTransport = RefreshTokenTransport.Body;
+    }
+    else if (!string.IsNullOrWhiteSpace(transport)
+        && !string.Equals(transport, "Cookie", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException("AE_JWT_REFRESH_TRANSPORT must be Cookie or Body.");
+    }
+
+    var absolute = configuration["AE_JWT_ABSOLUTE_LIFETIME"];
+    if (string.IsNullOrWhiteSpace(absolute))
     {
         return;
     }
 
-    builder.Services.Configure<JwtSessionOptions>(options =>
+    if (!TimeSpan.TryParse(absolute, System.Globalization.CultureInfo.InvariantCulture, out var lifetime)
+        || lifetime <= TimeSpan.Zero)
     {
-        if (string.Equals(transport, "Body", StringComparison.OrdinalIgnoreCase))
-        {
-            options.RefreshTokenTransport = RefreshTokenTransport.Body;
-        }
-        else if (!string.IsNullOrWhiteSpace(transport)
-            && !string.Equals(transport, "Cookie", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("AE_JWT_REFRESH_TRANSPORT must be Cookie or Body.");
-        }
+        throw new InvalidOperationException(
+            "AE_JWT_ABSOLUTE_LIFETIME must be a positive TimeSpan, for example 00:00:03.");
+    }
 
-        if (string.IsNullOrWhiteSpace(absolute))
-        {
-            return;
-        }
-
-        if (!TimeSpan.TryParse(absolute, System.Globalization.CultureInfo.InvariantCulture, out var lifetime)
-            || lifetime <= TimeSpan.Zero)
-        {
-            throw new InvalidOperationException(
-                "AE_JWT_ABSOLUTE_LIFETIME must be a positive TimeSpan, for example 00:00:03.");
-        }
-
-        options.AbsoluteLifetime = lifetime;
-    });
+    options.AbsoluteLifetime = lifetime;
 }
 
 static void ConfigureOpenTelemetry(WebApplicationBuilder builder)

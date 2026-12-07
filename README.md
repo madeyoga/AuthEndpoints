@@ -28,31 +28,32 @@ The route-by-route comparison is in [AuthEndpoints compared with MapIdentityApi]
 
 ## Getting started
 
-Requires .NET 10, ASP.NET Core Identity, and EF Core.
+Requires .NET 10 and ASP.NET Core Identity. `AuthEndpoints.EntityFrameworkCore` stores users and sign-in data with EF Core; other storage can implement the store interfaces instead.
 
 ```bash
 dotnet add package AuthEndpoints
+dotnet add package AuthEndpoints.EntityFrameworkCore
 ```
 
 ```cs
 builder.Services.AddDbContext<AppDbContext>(/* your provider */);
 
-builder.Services.AddPasswordAuth<AppUser, AppDbContext>(o =>
-{
-    o.Passkeys.ServerDomain = "example.com"; // omit to leave passkeys off
-});
+builder.Services.AddAuthEndpoints<AppUser>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddPassword()
+    .AddPasskeys(p => p.ServerDomain = "example.com"); // omit to leave passkeys off
 
 builder.Services.AddTransient<IEmailSender<AppUser>, MyEmailSender>();
 
 var app = builder.Build();
 
 app.UseAuthEndpoints();
-app.MapPasswordAuth<AppUser>();
+app.MapAuthEndpoints<AppUser>("/auth", AuthEndpointsSession.Cookie);
 
 app.Run();
 ```
 
-This maps register, login, logout, email confirmation, password reset, ReAuth, and account management (`/auth/manage/info`, `/auth/manage/2fa`, `POST` and `DELETE /auth/manage/password`) under `/auth`, plus passkeys under `/auth/passkeys` when `ServerDomain` is set. See the [endpoint reference](https://authendpoints.harten.id/modules/endpoints) for every route.
+This maps register, login, logout, email confirmation, password reset, ReAuth, and account management (`/auth/manage/info`, `/auth/manage/2fa`, `POST` and `DELETE /auth/manage/password`) under `/auth`, plus passkeys under `/auth/passkeys` with `.AddPasskeys()`; see the [endpoint reference](https://authendpoints.harten.id/modules/endpoints) for every route.
 
 ## Documentation
 

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.Identity;
+using AuthEndpoints.ReAuth;
 using AuthEndpoints.SignIn;
 using SignInMethod = AuthEndpoints.SignInMethod;
 using Microsoft.AspNetCore.DataProtection;
@@ -13,17 +14,20 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace AuthEndpoints.Passkey;
 
-public static class PasskeyEndpoints<TUser>
+internal static class PasskeyEndpoints<TUser>
     where TUser : class, new()
 {
     private static readonly EmailAddressAttribute EmailAddressAttribute = new();
 
+    // Keep a parameter besides HttpContext: a method taking only HttpContext binds to MapPost(string, RequestDelegate),
+    // which ignores the returned result.
     public static async Task<Results<ContentHttpResult, NotFound, ValidationProblem, ProblemHttpResult>> CreationOptions(
-        HttpContext context,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        ClaimsPrincipal principal,
+        HttpContext context)
     {
-        var user = await userManager.GetUserAsync(context.User);
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
+        var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
             return TypedResults.NotFound();
@@ -44,9 +48,10 @@ public static class PasskeyEndpoints<TUser>
 
     public static async Task<ContentHttpResult> RequestOptions(
         [FromBody] PasskeyRequestOptionsRequest? request,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var email = request?.Email?.Trim();
         var user = string.IsNullOrEmpty(email) ? null : await userManager.FindByEmailAsync(email);
         var optionsJson = await signInManager.MakePasskeyRequestOptionsAsync(user);
@@ -55,10 +60,10 @@ public static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok<PasskeyCredentialResponse>, NotFound, ValidationProblem, ProblemHttpResult>> AddPasskey(
         [FromBody] PasskeyVerifyAndStoreRequest request,
-        HttpContext context,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -114,8 +119,9 @@ public static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok<PasskeyListResponse>, NotFound>> ListPasskeys(
         ClaimsPrincipal principal,
-        UserManager<TUser> userManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
@@ -130,9 +136,9 @@ public static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok, NotFound, ValidationProblem, ProblemHttpResult>> RenamePasskey(
         [FromBody] PasskeyRenameRequest request,
-        HttpContext context,
-        UserManager<TUser> userManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -170,9 +176,9 @@ public static class PasskeyEndpoints<TUser>
 
     public static async Task<Results<Ok, NotFound, ValidationProblem, ProblemHttpResult>> DeletePasskey(
         string credentialIdUrl,
-        HttpContext context,
-        UserManager<TUser> userManager)
+        HttpContext context)
     {
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -195,22 +201,57 @@ public static class PasskeyEndpoints<TUser>
             return PasskeyHttp.LastSignInMethodProblem();
         }
 
+        var reauthBefore = await ReAuthProofRenewal.CaptureAsync(context);
+        var stampBefore = userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
         var result = await userManager.RemovePasskeyAsync(user, credentialId);
         if (!result.Succeeded)
         {
+            // The store can delete the passkey before the user update fails on a concurrent change, such as another
+            // sign-in method being removed at the same time. If that left the account with no way to sign in, put
+            // the passkey back. Otherwise leave it removed: another request may have removed it legitimately.
+            await RestorePasskeyAsync(context, await userManager.GetUserIdAsync(user), passkey);
             return TypedResults.Problem(
                 detail: "The passkey could not be deleted.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        // Identity does not rotate the stamp when a passkey is removed. Rotate it so sessions, refresh tokens and
+        // ReAuth proofs that may have come from that passkey end, as when a password or external login is removed.
+        if (userManager.SupportsUserSecurityStamp)
+        {
+            var stamp = await userManager.UpdateSecurityStampAsync(user);
+            if (!stamp.Succeeded)
+            {
+                return TypedResults.Problem(
+                    detail: "The passkey could not be deleted.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            await ReAuthProofRenewal.KeepCallerSignedInAsync(context, userManager, user, reauthBefore, stampBefore);
+        }
+
         return TypedResults.Ok();
+    }
+
+    // Uses a new scope: the request's user entity is left modified by the failed update and would fail again.
+    private static async Task RestorePasskeyAsync(HttpContext context, string userId, UserPasskeyInfo passkey)
+    {
+        await using var scope = context.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TUser>>();
+        if (await userManager.FindByIdAsync(userId) is { } user
+            && await userManager.GetPasskeyAsync(user, passkey.CredentialId) is null
+            && !SignInMethodPolicy.HasAny(await SignInFactsAsync(userManager, user, context)))
+        {
+            await userManager.AddOrUpdatePasskeyAsync(user, passkey);
+        }
     }
 
     public static async Task<Results<ContentHttpResult, ValidationProblem, ProblemHttpResult>> RegisterOptions(
         [FromBody] PasskeyRegisterOptionsRequest request,
-        SignInManager<TUser> signInManager,
-        IPasskeyUserIdFactory userIdFactory)
+        IPasskeyUserIdFactory userIdFactory,
+        HttpContext context)
     {
+        var signInManager = context.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var email = request.Email.Trim();
         if (string.IsNullOrEmpty(email) || !EmailAddressAttribute.IsValid(email))
         {
@@ -247,7 +288,6 @@ public static class PasskeyEndpoints<TUser>
         UserManager<TUser> userManager,
         IUserStore<TUser> userStore,
         SignInManager<TUser> signInManager,
-        IPasskeySignInCompleter<TUser> completer,
         string confirmEmailEndpointName,
         CancellationToken cancellationToken)
     {
@@ -314,16 +354,12 @@ public static class PasskeyEndpoints<TUser>
 
         return await PasskeySignInGate.CompleteIfAllowedAsync(
             signInManager,
-            completer,
             httpContext,
             user,
-            new PasskeySignInCompletionContext
-            {
-                Kind = PasskeySignInKind.Register,
-                UseCookies = useCookies,
-                UseSessionCookies = useSessionCookies,
-                CredentialId = attestationResult.Passkey.CredentialId
-            },
+            PasskeySignInKind.Register,
+            attestationResult.Passkey.CredentialId,
+            useCookies,
+            useSessionCookies,
             cancellationToken);
     }
 
@@ -332,11 +368,10 @@ public static class PasskeyEndpoints<TUser>
         [FromQuery] bool? useCookies,
         [FromQuery] bool? useSessionCookies,
         HttpContext httpContext,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager,
-        IPasskeySignInCompleter<TUser> completer,
         CancellationToken cancellationToken)
     {
+        var userManager = httpContext.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = httpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
         if (string.IsNullOrEmpty(request.CredentialJson))
         {
             return TypedResults.Problem(
@@ -374,15 +409,12 @@ public static class PasskeyEndpoints<TUser>
 
         return await PasskeySignInGate.CompleteIfAllowedAsync(
             signInManager,
-            completer,
             httpContext,
             assertionResult.User,
-            new PasskeySignInCompletionContext
-            {
-                Kind = PasskeySignInKind.Login,
-                UseCookies = useCookies,
-                UseSessionCookies = useSessionCookies
-            },
+            PasskeySignInKind.Login,
+            credentialId: null,
+            useCookies,
+            useSessionCookies,
             cancellationToken);
     }
 
@@ -392,6 +424,12 @@ public static class PasskeyEndpoints<TUser>
             statusCode: StatusCodes.Status400BadRequest);
 
     private static async Task<bool> CanRemovePasskeyAsync(
+        UserManager<TUser> userManager,
+        TUser user,
+        HttpContext httpContext)
+        => SignInMethodPolicy.CanRemove(await SignInFactsAsync(userManager, user, httpContext), SignInMethod.Passkey);
+
+    private static async Task<SignInMethodFacts> SignInFactsAsync(
         UserManager<TUser> userManager,
         TUser user,
         HttpContext httpContext)
@@ -405,13 +443,11 @@ public static class PasskeyEndpoints<TUser>
 
         var passkeyCount = (await userManager.GetPasskeysAsync(user)).Count;
         var emailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user);
-        return SignInMethodPolicy.CanRemove(
-            new SignInMethodFacts(
-                hasPassword,
-                passkeyCount,
-                externalLoginCount,
-                EmailCodeSignInMap.IsMapped(httpContext.RequestServices),
-                emailConfirmed),
-            SignInMethod.Passkey);
+        return new SignInMethodFacts(
+            hasPassword,
+            passkeyCount,
+            externalLoginCount,
+            EmailCodeSignInMap.IsMapped(httpContext.RequestServices),
+            emailConfirmed);
     }
 }

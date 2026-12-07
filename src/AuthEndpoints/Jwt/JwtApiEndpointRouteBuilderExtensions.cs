@@ -12,7 +12,7 @@ public static class JwtApiEndpointRouteBuilderExtensions
 {
     /// <summary>
     /// Maps JWT auth endpoints (create, refresh, verify, logout, csrfToken).
-    /// Call <see cref="ServiceCollectionExtensions.AddJwtEndpoints{TUser, TContext}(IServiceCollection)"/>,
+    /// Call <see cref="ServiceCollectionExtensions.AddJwtEndpoints{TUser}(IServiceCollection)"/>,
     /// <c>UseRateLimiter()</c>, and <c>UseAntiforgery()</c>.
     /// Pair with <c>MapIdentityManagementApi</c> for register/manage.
     /// </summary>
@@ -29,55 +29,25 @@ public static class JwtApiEndpointRouteBuilderExtensions
     /// <summary>
     /// Maps password JWT <c>POST /create</c> on the shared password pipeline and the Jwt completer.
     /// A wrong authenticator or recovery code counts toward lockout.
-    /// <c>MapAuthEndpoints</c> keeps the 3.4.1 handler instead.
     /// </summary>
     public static IEndpointConventionBuilder MapJwtPasswordEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
         where TUser : class, new()
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        return MapJwtPasswordCore<TUser>(endpoints, preserve3x: false, nameof(MapJwtPasswordEndpoints), warn: true);
-    }
-
-    internal static IEndpointConventionBuilder MapJwtAuthEndpointsPreserving3x<TUser>(this IEndpointRouteBuilder endpoints)
-        where TUser : class, new()
-    {
-        ArgumentNullException.ThrowIfNull(endpoints);
-
-        var create = MapJwtPasswordCore<TUser>(endpoints, preserve3x: true, nameof(MapJwtPasswordEndpoints), warn: true);
-        var session = endpoints.MapJwtSessionEndpoints<TUser>();
-        return new CompositeEndpointConventionBuilder(create, session);
+        return MapJwtPasswordCore<TUser>(endpoints, nameof(MapJwtPasswordEndpoints));
     }
 
     internal static IEndpointConventionBuilder MapJwtPasswordCore<TUser>(
         IEndpointRouteBuilder endpoints,
-        bool preserve3x,
-        string mapMethod,
-        bool warn)
+        string mapMethod)
         where TUser : class, new()
     {
         var routeGroup = endpoints.MapGroup("");
-        if (preserve3x)
-        {
-            if (warn)
-            {
-                AuthEndpointsFeatures.Require(
-                    AuthEndpointsFeatures.For(endpoints).Jwt,
-                    "AddJwtEndpoints",
-                    mapMethod);
-            }
-
-            routeGroup.MapPost("/create", JwtEndpoints<TUser>.Create)
-                .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                .Track(endpoints, mapMethod);
-        }
-        else
-        {
-            SignInCompleterMap.EnsureSelected<TUser>(endpoints, SignInCompleters.Jwt, mapMethod);
-            routeGroup.MapPost("/create", PasswordCompleterSignIn<TUser>.HandleCreate)
-                .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                .WithMetadata(new SignInCompleterSelection(SignInCompleters.Jwt))
-                .Track(endpoints, mapMethod);
-        }
+        SignInCompleterMap.EnsureSelected<TUser>(endpoints, SignInCompleters.Jwt, mapMethod);
+        routeGroup.MapPost("/create", PasswordCompleterSignIn<TUser>.HandleCreate)
+            .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
+            .WithMetadata(new SignInCompleterSelection(SignInCompleters.Jwt))
+            .Track(endpoints, mapMethod);
 
         PasswordSignInMap.Mark(endpoints.ServiceProvider);
         return routeGroup;
@@ -86,7 +56,7 @@ public static class JwtApiEndpointRouteBuilderExtensions
     /// <summary>
     /// Maps JWT <c>POST /refresh</c>, <c>GET /verify</c>, and <c>POST /logout</c>.
     /// Cookie transport also maps <c>GET /csrfToken</c> and requires antiforgery on refresh and logout.
-    /// Body transport (<see cref="JwtSessionOptions.RefreshTokenTransport"/>) does not.
+    /// Body transport (<see cref="SimpleJwtOptions.RefreshTokenTransport"/>) does not.
     /// </summary>
     public static IEndpointConventionBuilder MapJwtSessionEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
         where TUser : class, new()
@@ -97,6 +67,7 @@ public static class JwtApiEndpointRouteBuilderExtensions
             AuthEndpointsFeatures.For(endpoints).Jwt,
             "AddJwtEndpoints",
             "MapJwtSessionEndpoints");
+        StoreChecks.EnsureResolves<IRefreshTokenService, IRefreshTokenStore>(endpoints.ServiceProvider, "JWT");
 
         var body = JwtRefreshDelivery.IsBody(JwtRefreshDelivery.Session(endpoints.ServiceProvider));
         var routeGroup = endpoints.MapGroup("");

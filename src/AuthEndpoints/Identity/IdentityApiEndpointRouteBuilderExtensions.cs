@@ -23,40 +23,21 @@ public static class IdentityApiEndpointRouteBuilderExtensions
         string? confirmEmailEndpointName = null)
         where TUser : class, new()
     {
-        return MapIdentityManagementCore<TUser>(
-            endpoints,
-            confirmEmailEndpointName,
-            emailCodeReAuth: true,
-            includeSetPassword: true);
-    }
-
-    internal static IEndpointConventionBuilder MapIdentityManagementApiPreserving3x<TUser>(
-        this IEndpointRouteBuilder endpoints)
-        where TUser : class, new()
-    {
-        return MapIdentityManagementCore<TUser>(
-            endpoints,
-            confirmEmailEndpointName: null,
-            emailCodeReAuth: false,
-            includeSetPassword: false);
+        return MapIdentityManagementCore<TUser>(endpoints, confirmEmailEndpointName);
     }
 
     private static IEndpointConventionBuilder MapIdentityManagementCore<TUser>(
         IEndpointRouteBuilder endpoints,
-        string? confirmEmailEndpointName,
-        bool emailCodeReAuth,
-        bool includeSetPassword)
+        string? confirmEmailEndpointName)
         where TUser : class, new()
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        var password = endpoints.MapPasswordEndpoints<TUser>(PasswordLoginMode.None, confirmEmailEndpointName);
+        var password = MapPasswordCore<TUser>(endpoints, completer: null, confirmEmailEndpointName, honorDefault: false);
         var confirm = endpoints.MapConfirmEmailEndpoints<TUser>(confirmEmailEndpointName);
         var account = endpoints.MapAccountManagementEndpoints<TUser>(
             confirmEmailEndpointName,
-            alwaysMapPasskeyOptions: true,
-            emailCodeReAuth: emailCodeReAuth,
-            includeSetPassword: includeSetPassword);
+            alwaysMapPasskeyOptions: true);
         return new CompositeEndpointConventionBuilder(password, confirm, account);
     }
 
@@ -75,26 +56,9 @@ public static class IdentityApiEndpointRouteBuilderExtensions
     {
         return MapPasswordCore<TUser>(
             endpoints,
-            PasswordLoginMode.Cookie,
-            completer: null,
+            SignInCompleters.Cookie,
             confirmEmailEndpointName: null,
             honorDefault: true);
-    }
-
-    /// <summary>
-    /// Maps password routes with an explicit <paramref name="login"/> mode.
-    /// Also maps confirm-email when <paramref name="confirmEmailEndpointName"/> is not mapped yet.
-    /// <see cref="PasswordLoginMode.None"/> omits <c>POST /login</c> so a session map can own that route.
-    /// An explicit mode keeps the 3.4.1 <c>PasswordSignInAsync</c> handler and does not apply
-    /// <see cref="SignInCompletionOptions.Default"/>.
-    /// </summary>
-    public static IEndpointConventionBuilder MapPasswordEndpoints<TUser>(
-        this IEndpointRouteBuilder endpoints,
-        PasswordLoginMode login,
-        string? confirmEmailEndpointName = null)
-        where TUser : class, new()
-    {
-        return MapPasswordCore<TUser>(endpoints, login, completer: null, confirmEmailEndpointName, honorDefault: false);
     }
 
     /// <summary>
@@ -110,7 +74,6 @@ public static class IdentityApiEndpointRouteBuilderExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
         return MapPasswordCore<TUser>(
             endpoints,
-            PasswordLoginMode.Cookie,
             SignInCompleterMap.FromSession(session),
             confirmEmailEndpointName,
             honorDefault: false);
@@ -130,7 +93,6 @@ public static class IdentityApiEndpointRouteBuilderExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(completer);
         return MapPasswordCore<TUser>(
             endpoints,
-            PasswordLoginMode.Cookie,
             completer,
             confirmEmailEndpointName,
             honorDefault: false);
@@ -138,7 +100,6 @@ public static class IdentityApiEndpointRouteBuilderExtensions
 
     private static IEndpointConventionBuilder MapPasswordCore<TUser>(
         IEndpointRouteBuilder endpoints,
-        PasswordLoginMode login,
         string? completer,
         string? confirmEmailEndpointName,
         bool honorDefault)
@@ -158,13 +119,15 @@ public static class IdentityApiEndpointRouteBuilderExtensions
             confirmEmailEndpointName,
             nameof(MapPasswordEndpoints),
             warn: false);
-        var signIn = PasswordEndpointRouteBuilderExtensions.MapPasswordSignInCore<TUser>(
-            endpoints,
-            login,
-            completer,
-            nameof(MapPasswordEndpoints),
-            warn: false,
-            honorDefault: honorDefault);
+        // MapIdentityManagementApi passes no completer: a session map owns its POST /login.
+        var signIn = completer is null
+            ? EmptyEndpointConventionBuilder.Instance
+            : PasswordEndpointRouteBuilderExtensions.MapPasswordSignInCore<TUser>(
+                endpoints,
+                completer,
+                nameof(MapPasswordEndpoints),
+                warn: false,
+                honorDefault: honorDefault);
         var recovery = PasswordEndpointRouteBuilderExtensions.MapPasswordRecoveryCore<TUser>(
             endpoints,
             nameof(MapPasswordEndpoints),
@@ -189,8 +152,7 @@ public static class IdentityApiEndpointRouteBuilderExtensions
 
         var login = PasswordEndpointRouteBuilderExtensions.MapPasswordSignInCore<TUser>(
             endpoints,
-            PasswordLoginMode.IdentityBearer,
-            completer: null,
+            SignInCompleters.IdentityBearer,
             nameof(MapBearerAuthEndpoints),
             warn: false,
             honorDefault: false);
@@ -233,8 +195,7 @@ public static class IdentityApiEndpointRouteBuilderExtensions
 
         var login = PasswordEndpointRouteBuilderExtensions.MapPasswordSignInCore<TUser>(
             endpoints,
-            PasswordLoginMode.Cookie,
-            completer: null,
+            SignInCompleters.Cookie,
             nameof(MapCookieAuthEndpoints),
             warn: false,
             honorDefault: false);

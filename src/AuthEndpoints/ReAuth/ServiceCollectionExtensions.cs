@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
         }
 
         services.AddSingleton<ReAuthSchemeMarker>();
+        services.AddAuthEndpointsJson();
         services.TryAddSingleton(TimeProvider.System);
         services.AddDataProtection();
         services.TryAddSingleton<ReAuthTokenService>();

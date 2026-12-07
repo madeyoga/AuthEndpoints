@@ -418,18 +418,31 @@
       "authendpoints": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.2, )",
+          "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.2, )"
+        }
+      },
+      "authendpoints.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "AuthEndpoints": "[5.0.0, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.2, )"
         }
       },
       "authendpoints.openiddict": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints": "[4.4.0, )",
-          "OpenIddict.EntityFrameworkCore": "[7.7.2, )",
+          "AuthEndpoints": "[5.0.0, )",
+          "OpenIddict.Core": "[7.7.2, )",
           "OpenIddict.Server.AspNetCore": "[7.7.2, )",
           "OpenIddict.Validation.AspNetCore": "[7.7.2, )",
           "OpenIddict.Validation.ServerIntegration": "[7.7.2, )"
+        }
+      },
+      "authendpoints.openiddict.entityframeworkcore": {
+        "type": "Project",
+        "dependencies": {
+          "AuthEndpoints.OpenIddict": "[5.0.0, )",
+          "OpenIddict.EntityFrameworkCore": "[7.7.2, )"
         }
       }
     }

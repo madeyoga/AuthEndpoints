@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -86,50 +85,21 @@ internal static class EnumerationPadding
         }
     }
 
+    // IdentityUser<TKey>.Id is set directly, without reflection (trimming, Native AOT). Other key types cannot be given
+    // an id that is unique without a database, so they use the protected fallback.
     private static bool TryAssignEphemeralId<TUser>(TUser user)
         where TUser : class
     {
-        var identityUserType = FindIdentityUser(typeof(TUser));
-        if (identityUserType is null)
+        switch (user)
         {
-            return false;
+            case IdentityUser<string> stringKeyed:
+                stringKeyed.Id = Guid.NewGuid().ToString("N");
+                return true;
+            case IdentityUser<Guid> guidKeyed:
+                guidKeyed.Id = Guid.NewGuid();
+                return true;
+            default:
+                return false;
         }
-
-        var keyType = identityUserType.GenericTypeArguments[0];
-        var idProperty = identityUserType.GetProperty("Id", BindingFlags.Instance | BindingFlags.Public);
-        if (idProperty is null || !idProperty.CanWrite)
-        {
-            return false;
-        }
-
-        if (keyType == typeof(string))
-        {
-            idProperty.SetValue(user, Guid.NewGuid().ToString("N"));
-            return true;
-        }
-
-        if (keyType == typeof(Guid))
-        {
-            idProperty.SetValue(user, Guid.NewGuid());
-            return true;
-        }
-
-        return false;
-    }
-
-    private static Type? FindIdentityUser(Type current)
-    {
-        var type = current;
-        while (type is not null)
-        {
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IdentityUser<>))
-            {
-                return type;
-            }
-
-            type = type.BaseType;
-        }
-
-        return null;
     }
 }

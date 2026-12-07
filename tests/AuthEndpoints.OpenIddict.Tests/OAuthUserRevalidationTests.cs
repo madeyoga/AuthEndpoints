@@ -72,6 +72,54 @@ public sealed class OAuthUserRevalidationTests
     }
 
     [Fact]
+    public async Task A_session_from_before_a_stamp_change_is_sent_to_login_at_authorize()
+    {
+        await using var host = await StartAsync();
+        var (user, userId) = await host.UserAsync("stale-authorize");
+        var client = await host.RegisterAsync("Stale authorize");
+        var pkce = Pkce.Create();
+
+        // The cookie is still inside the default stamp validation interval, so it signs requests in.
+        await ChangeUserAsync(host, userId, (users, u) => users.UpdateSecurityStampAsync(u));
+
+        var response = await user.GetAsync(AuthorizeUrl(client.ClientId, client.RedirectUri, pkce.Challenge));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith(LoginUrl, response.Headers.Location!.ToString(), StringComparison.Ordinal);
+
+        var silent = await user.GetAsync(AuthorizeUrl(client.ClientId, client.RedirectUri, pkce.Challenge, prompt: "none"));
+        Assert.Equal("login_required", await AuthorizeErrorAsync(silent));
+    }
+
+    [Fact]
+    public async Task A_session_from_before_a_stamp_change_cannot_approve_a_pending_request()
+    {
+        await using var host = await StartAsync();
+        var (user, userId) = await host.UserAsync("stale-approve");
+        var client = await host.RegisterAsync("Stale approve");
+        var pkce = Pkce.Create();
+        var id = await OAuthTestHost.StartAsync(user, client.ClientId, client.RedirectUri, pkce.Challenge);
+
+        await ChangeUserAsync(host, userId, (users, u) => users.UpdateSecurityStampAsync(u));
+
+        var approve = await PostConsentAsync(user, id, "approve");
+        Assert.Equal(HttpStatusCode.NotFound, approve.StatusCode);
+
+        // A fresh sign-in for the same user can still approve the same request.
+        using var fresh = host.Client();
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+            var email = (await users.FindByIdAsync(userId))!.Email!;
+            (await fresh.PostAsync($"/test/signin?email={Uri.EscapeDataString(email)}", null)).EnsureSuccessStatusCode();
+        }
+
+        var approved = await ApproveAsync(fresh, id);
+        using var anon = host.Client(cookies: false);
+        var tokens = await ReadTokenAsync(await TokenAsync(anon, CodeGrant(client, approved["code"], pkce.Verifier)));
+        await ReadTokenAsync(await TokenAsync(anon, RefreshGrant(client.ClientId, tokens.RefreshToken)));
+    }
+
+    [Fact]
     public async Task Revalidation_can_be_turned_off()
     {
         await using var host = await StartAsync(options => options.RevalidateUser = false);

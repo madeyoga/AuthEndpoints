@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.AspNetCore.Identity;
 
@@ -7,7 +8,7 @@ namespace AuthEndpoints.SignIn;
 /// Runs a password-hash verify when no user row exists, so that path takes about as long as a wrong password.
 /// The hasher receives a throwaway user. When that user cannot be constructed, a hasher failure stays a normal rejection.
 /// </summary>
-internal static class PasswordHashTiming<TUser>
+internal static class PasswordHashTiming<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>
     where TUser : class
 {
     internal const string DummyUserId = "authendpoints-unknown-user";
@@ -46,10 +47,10 @@ internal static class PasswordHashTiming<TUser>
                 return null;
             }
 
-            var id = user.GetType().GetProperty("Id", BindingFlags.Instance | BindingFlags.Public);
-            if (id is { CanWrite: true } && id.PropertyType == typeof(string))
+            // Set directly, without reflection (trimming, Native AOT). Other key types keep their default id.
+            if (user is IdentityUser<string> stringKeyed)
             {
-                id.SetValue(user, DummyUserId);
+                stringKeyed.Id = DummyUserId;
             }
 
             return user;

@@ -22,10 +22,16 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\AuthEndpoints.OpenIddict\AuthEndpoints.OpenIddict.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.OpenIddict.EntityFrameworkCore\AuthEndpoints.OpenIddict.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\AuthEndpoints.EntityFrameworkCore\AuthEndpoints.EntityFrameworkCore.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=<this assembly> runs the hosts with source-generated JSON only. -->
+    <Compile Include="..\Shared\SourceGeneratedJsonOnly.cs" Link="Infrastructure\SourceGeneratedJsonOnly.cs" />
+  </ItemGroup>
 </Project>

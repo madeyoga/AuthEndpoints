@@ -17,6 +17,7 @@ internal static class AuthEndpointsModules
     {
         services.TryAddSingleton<AuthEndpointsModule<TModule>>();
         services.TryAddSingleton(AuthEndpointsFeatures.Resolve);
+        services.AddAuthEndpointsJson();
         return services;
     }
 
@@ -75,6 +76,7 @@ internal static class AuthEndpointsInfrastructure
     {
         services.AddAuthorization();
         services.AddAntiforgery();
+        services.AddAuthEndpointsJson();
         return services;
     }
 }

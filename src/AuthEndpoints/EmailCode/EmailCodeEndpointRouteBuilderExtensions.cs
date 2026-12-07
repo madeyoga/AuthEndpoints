@@ -2,7 +2,6 @@
 using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.EmailCode;
@@ -14,8 +13,8 @@ public static class EmailCodeEndpointRouteBuilderExtensions
     /// Send uses <see cref="AuthEndpointsConstants.EmailCodeSendPolicy"/>.
     /// Verify uses <see cref="AuthEndpointsConstants.LoginPolicy"/>.
     /// Neither route requires antiforgery.
-    /// Verify uses an explicitly registered <see cref="IEmailCodeSignInCompleter{TUser}"/>,
-    /// otherwise Identity bearer.
+    /// Verify uses <see cref="SignInCompletionOptions.Default"/> when it names a completer, otherwise Identity bearer
+    /// (the application cookie with <c>useCookies</c> or <c>useSessionCookies</c>).
     /// </summary>
     public static IEndpointConventionBuilder MapEmailCodeEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
         where TUser : class, new()
@@ -36,7 +35,7 @@ public static class EmailCodeEndpointRouteBuilderExtensions
 
     /// <summary>
     /// Maps <c>POST /emailCode/verify</c>.
-    /// Uses an explicitly registered completer unless <see cref="SignInCompletionOptions.Default"/> names one.
+    /// Uses <see cref="SignInCompletionOptions.Default"/> when it names a completer, otherwise Identity bearer.
     /// Per session: call it on each session prefix. Also signs new users up when <c>AllowSignUp</c> is on.
     /// </summary>
     public static IEndpointConventionBuilder MapEmailCodeSignInEndpoints<TUser>(this IEndpointRouteBuilder endpoints)
@@ -68,12 +67,6 @@ public static class EmailCodeEndpointRouteBuilderExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentException.ThrowIfNullOrWhiteSpace(completer);
         return MapEmailCodeSignInCore<TUser>(endpoints, completer, honorDefault: false);
-    }
-
-    internal static IEndpointConventionBuilder MapEmailCodeEndpointsPreserving3x<TUser>(this IEndpointRouteBuilder endpoints)
-        where TUser : class, new()
-    {
-        return MapEmailCodeCore<TUser>(endpoints, completer: null, honorDefault: false);
     }
 
     /// <summary>
@@ -114,10 +107,7 @@ public static class EmailCodeEndpointRouteBuilderExtensions
         {
             if (honorDefault)
             {
-                SignInCompleterMap.EnsureConfiguredDefault<TUser>(
-                    endpoints,
-                    nameof(MapEmailCodeEndpoints),
-                    LegacySignInCompleters.EmailCodeWins<TUser>(endpoints.ServiceProvider));
+                SignInCompleterMap.EnsureConfiguredDefault<TUser>(endpoints, nameof(MapEmailCodeEndpoints));
             }
         }
         else
@@ -147,10 +137,7 @@ public static class EmailCodeEndpointRouteBuilderExtensions
         {
             if (honorDefault)
             {
-                SignInCompleterMap.EnsureConfiguredDefault<TUser>(
-                    endpoints,
-                    nameof(MapEmailCodeSignInEndpoints),
-                    LegacySignInCompleters.EmailCodeWins<TUser>(endpoints.ServiceProvider));
+                SignInCompleterMap.EnsureConfiguredDefault<TUser>(endpoints, nameof(MapEmailCodeSignInEndpoints));
             }
         }
         else
@@ -213,39 +200,11 @@ public static class EmailCodeEndpointRouteBuilderExtensions
 
     private static void EnsureEmailCodeReady(IServiceProvider services, string addMethod, string mapMethod)
     {
-        var check = services.GetService<IEmailCodeModelCheck>();
-        if (check is null)
+        if (services.GetService<IServiceProviderIsService>() is { } isService && !isService.IsService(typeof(EmailCodeService)))
         {
             throw new InvalidOperationException($"Call {addMethod} before {mapMethod}.");
         }
 
-        check.EnsureMapped();
-    }
-}
-
-internal interface IEmailCodeModelCheck
-{
-    void EnsureMapped();
-}
-
-internal sealed class EmailCodeModelCheck<TContext> : IEmailCodeModelCheck
-    where TContext : DbContext
-{
-    private readonly IServiceScopeFactory _scopeFactory;
-
-    public EmailCodeModelCheck(IServiceScopeFactory scopeFactory)
-    {
-        _scopeFactory = scopeFactory;
-    }
-
-    public void EnsureMapped()
-    {
-        using var scope = _scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<TContext>();
-        if (db.Model.FindEntityType(typeof(EmailCodeEntry)) is null)
-        {
-            throw new NotSupportedException(
-                "MapEmailCodeEndpoints requires modelBuilder.UseEmailCodes() when email-code sign-in is enabled.");
-        }
+        StoreChecks.EnsureResolvable<IEmailCodeStore>(services, "Email-code sign-in");
     }
 }

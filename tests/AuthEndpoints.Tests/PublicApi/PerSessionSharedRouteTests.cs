@@ -58,7 +58,7 @@ public class PerSessionSharedRouteTests
             {
                 AddIdentity(builder);
                 builder.Services.AddAntiforgery();
-                builder.Services.AddJwtEndpoints<TestAppUser, TestDbContext>(jwt =>
+                builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddJwtEndpoints<TestAppUser>(jwt =>
                 {
                     jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
                 });
@@ -75,12 +75,11 @@ public class PerSessionSharedRouteTests
             {
                 AddIdentity(builder);
                 builder.Services.AddAntiforgery();
-                builder.Services.AddJwtEndpoints<TestAppUser, TestDbContext>(jwt =>
+                builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddJwtEndpoints<TestAppUser>(jwt =>
                 {
                     jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
+                    jwt.RefreshTokenTransport = RefreshTokenTransport.Body;
                 });
-                builder.Services.Configure<JwtSessionOptions>(options =>
-                    options.RefreshTokenTransport = RefreshTokenTransport.Body);
             },
             app => app.MapGroup("/auth").MapJwtAuthEndpoints<TestAppUser>());
 
@@ -115,14 +114,14 @@ public class PerSessionSharedRouteTests
     {
         var composite = RouteSurface.Capture(
             Identity,
-            app => app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie));
+            app => app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>());
         var pieces = RouteSurface.Capture(
             Identity,
             app =>
             {
                 var group = app.MapGroup("/identity");
                 group.MapPasswordSignUpEndpoints<TestAppUser>();
-                group.MapPasswordSignInEndpoints<TestAppUser>(PasswordLoginMode.Cookie);
+                group.MapPasswordSignInEndpoints<TestAppUser>();
                 group.MapPasswordRecoveryEndpoints<TestAppUser>();
             });
 
@@ -205,9 +204,9 @@ public class PerSessionSharedRouteTests
             builder.Services.AddPasswordEndpoints();
             builder.Services.AddCookieSessionEndpoints();
             builder.Services.AddAccountManagementEndpoints();
-            builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>();
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeEndpoints<TestAppUser>();
             builder.Services.AddPasskeyEndpoints<TestAppUser>();
-            builder.Services.AddJwtEndpoints<TestAppUser, TestDbContext>(jwt =>
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddJwtEndpoints<TestAppUser>(jwt =>
             {
                 jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
             });
@@ -319,7 +318,7 @@ public class PerSessionSharedRouteTests
         using (var jwt = RouteSurface.Build(builder =>
         {
             AddIdentity(builder);
-            builder.Services.AddJwtEndpoints<TestAppUser, TestDbContext>(options =>
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddJwtEndpoints<TestAppUser>(options =>
             {
                 options.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
             });
@@ -330,22 +329,13 @@ public class PerSessionSharedRouteTests
     }
 
     [Fact]
-    public void MapPasswordSignInEndpoints_None_Throws()
-    {
-        using var app = RouteSurface.Build(Identity, _ => { });
-        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            app.MapPasswordSignInEndpoints<TestAppUser>(PasswordLoginMode.None));
-        Assert.Contains("POST /login", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void NewMaps_ReturnConventionBuilders()
     {
         using var app = RouteSurface.Build(builder =>
         {
             Identity(builder);
             builder.Services.AddPasswordEndpoints();
-            builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>();
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeEndpoints<TestAppUser>();
             builder.Services.AddPasskeyEndpoints<TestAppUser>();
             builder.Services.AddCookieSessionEndpoints();
         }, app =>
@@ -403,7 +393,7 @@ public class PerSessionSharedRouteTests
     private static void EmailCode(WebApplicationBuilder builder)
     {
         AddIdentity(builder);
-        builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>();
+        builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeEndpoints<TestAppUser>();
     }
 
     private static IReadOnlyList<string> Routes(Action<WebApplicationBuilder> configure, Action<WebApplication> map)

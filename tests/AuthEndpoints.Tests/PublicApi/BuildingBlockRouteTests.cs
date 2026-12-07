@@ -30,7 +30,7 @@ public class BuildingBlockRouteTests
     {
         var routes = MapIdentity(services => services.AddPasswordEndpoints(), app =>
         {
-            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie);
+            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(AuthEndpointsSession.Cookie);
         });
 
         Assert.Equal(
@@ -50,7 +50,7 @@ public class BuildingBlockRouteTests
     {
         var routes = MapIdentity(services => services.AddPasswordEndpoints(), app =>
         {
-            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.IdentityBearer);
+            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(AuthEndpointsSession.IdentityBearer);
         });
 
         Assert.Contains("POST /identity/login", routes);
@@ -59,11 +59,15 @@ public class BuildingBlockRouteTests
     }
 
     [Fact]
-    public void MapPasswordEndpoints_None_OmitsLogin()
+    public void MapIdentityManagementApi_OmitsLogin()
     {
-        var routes = MapIdentity(services => services.AddPasswordEndpoints(), app =>
+        var routes = MapIdentity(services =>
         {
-            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.None);
+            services.AddPasswordEndpoints();
+            services.AddAccountManagementEndpoints();
+        }, app =>
+        {
+            app.MapGroup("/identity").MapIdentityManagementApi<TestAppUser>();
         });
 
         Assert.DoesNotContain("POST /identity/login", routes);
@@ -103,7 +107,7 @@ public class BuildingBlockRouteTests
         {
             var group = app.MapGroup("/identity");
             group.MapConfirmEmailEndpoints<TestAppUser>("custom-confirm");
-            group.MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.None, "custom-confirm");
+            group.MapPasswordSignUpEndpoints<TestAppUser>("custom-confirm");
             group.MapAccountManagementEndpoints<TestAppUser>("custom-confirm");
         });
 
@@ -237,7 +241,7 @@ public class BuildingBlockRouteTests
         // The setup from issue #475: password auth plus passkey sign-in and management, without anonymous sign-up.
         using var app = RouteSurface.Build(builder =>
         {
-            builder.Services.AddPasswordAuth<TestAppUser, TestDbContext>(_ => { });
+            builder.Services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>().AddPassword();
             builder.Services.AddPasskeySignInEndpoints<TestAppUser>();
             builder.Services.AddPasskeyManagementEndpoints();
         }, app =>
@@ -284,7 +288,7 @@ public class BuildingBlockRouteTests
                     })
                     .AddEntityFrameworkStores<TestDbContext>()
                     .AddDefaultTokenProviders();
-                builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>();
+                builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeEndpoints<TestAppUser>();
             },
             app =>
             {
@@ -303,7 +307,7 @@ public class BuildingBlockRouteTests
         using var app = BuildIdentity(services =>
         {
             services.AddAccountManagementEndpoints();
-            services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>();
+            services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeEndpoints<TestAppUser>();
         }, mapped =>
         {
             mapped.MapGroup("/identity").MapAccountManagementEndpoints<TestAppUser>();
@@ -328,7 +332,7 @@ public class BuildingBlockRouteTests
         var signInOnly = MapIdentity(services =>
         {
             services.AddAccountManagementEndpoints();
-            services.AddEmailCodeSignInEndpoints<TestAppUser, TestDbContext>();
+            services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeSignInEndpoints<TestAppUser>();
         }, app =>
         {
             app.MapGroup("/identity").MapReAuthEndpoints<TestAppUser>(requireAntiforgery: false);
@@ -338,7 +342,7 @@ public class BuildingBlockRouteTests
         using var sendOnly = BuildIdentity(services =>
         {
             services.AddAccountManagementEndpoints();
-            services.AddEmailCodeSendEndpoints<TestAppUser, TestDbContext>();
+            services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeSendEndpoints<TestAppUser>();
         }, mapped =>
         {
             mapped.MapGroup("/identity").MapReAuthEndpoints<TestAppUser>(requireAntiforgery: true);
@@ -351,7 +355,7 @@ public class BuildingBlockRouteTests
         using var app = BuildIdentity(services =>
         {
             services.AddAccountManagementEndpoints();
-            services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>();
+            services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeEndpoints<TestAppUser>();
         }, mapped =>
         {
             mapped.MapGroup("/identity").MapReAuthEndpoints<TestAppUser>(requireAntiforgery: true);
@@ -401,7 +405,7 @@ public class BuildingBlockRouteTests
         var password = MapIdentity(services =>
         {
             services.AddAntiforgery();
-            services.AddJwtEndpoints<TestAppUser, TestDbContext>(jwt =>
+            services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddJwtEndpoints<TestAppUser>(jwt =>
             {
                 jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
             });
@@ -414,7 +418,7 @@ public class BuildingBlockRouteTests
         var session = MapIdentity(services =>
         {
             services.AddAntiforgery();
-            services.AddJwtEndpoints<TestAppUser, TestDbContext>(jwt =>
+            services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddJwtEndpoints<TestAppUser>(jwt =>
             {
                 jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
             });
@@ -538,7 +542,6 @@ public class BuildingBlockRouteTests
     [InlineData("MapSignInEndpoints", "AddCookieSessionEndpoints", "MapCookieSessionEndpoints")]
     [InlineData("MapSharedAuthEndpoints", "AddAccountAbuseRateLimiting", "MapConfirmEmailEndpoints")]
     [InlineData("MapAuthEndpoints", "AddAuthEndpoints", "MapAuthEndpoints")]
-    [InlineData("MapPasswordAuth", "AddPasswordAuth", "MapPasswordAuth")]
     public void Map_WithoutMatchingAdd_ThrowsNamedFix(string mapMethod, string addMethod, string namedMap)
     {
         var ex = Assert.Throws<InvalidOperationException>(() => BuildIdentity(_ => { }, app =>
@@ -630,10 +633,7 @@ public class BuildingBlockRouteTests
                     app.MapSharedAuthEndpoints<TestAppUser>();
                     break;
                 case "MapAuthEndpoints":
-                    app.MapAuthEndpoints<TestAppUser>();
-                    break;
-                case "MapPasswordAuth":
-                    app.MapPasswordAuth<TestAppUser>();
+                    app.MapAuthEndpoints<TestAppUser>("/auth", AuthEndpointsSession.Cookie);
                     break;
             }
         }));
@@ -764,7 +764,7 @@ public class BuildingBlockRouteTests
         using var app = BuildIdentity(services => services.AddCookieAuthEndpoints(), app =>
         {
             var identity = app.MapGroup("/identity");
-            identity.MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie);
+            identity.MapPasswordEndpoints<TestAppUser>();
             identity.MapCookieAuthEndpoints<TestAppUser>();
         }, logs);
 
@@ -951,8 +951,8 @@ public class BuildingBlockRouteTests
         AssertIdempotent(services => services.AddCookieSessionEndpoints());
         AssertIdempotent(services => services.AddBearerSessionEndpoints());
         AssertIdempotent(services => services.AddAccountManagementEndpoints());
-        AssertIdempotent(services => services.AddEmailCodeSendEndpoints<TestAppUser, TestDbContext>());
-        AssertIdempotent(services => services.AddEmailCodeSignInEndpoints<TestAppUser, TestDbContext>());
+        AssertIdempotent(services => services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeSendEndpoints<TestAppUser>());
+        AssertIdempotent(services => services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeSignInEndpoints<TestAppUser>());
         AssertIdempotent(services => services.AddPasskeySignUpEndpoints());
         AssertIdempotent(services => services.AddPasskeySignInEndpoints());
         AssertIdempotent(services => services.AddPasskeyRegisterOptionsEndpoints());
@@ -964,11 +964,11 @@ public class BuildingBlockRouteTests
 
         var identity = new ServiceCollection();
         identity.AddDbContext<TestDbContext>(o => o.UseInMemoryDatabase("identity-once"));
-        identity.AddAuthEndpointsIdentity<TestAppUser, TestDbContext>();
+        identity.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
         var identityCount = identity.Count;
-        identity.AddAuthEndpointsIdentity<TestAppUser, TestDbContext>();
+        identity.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
         Assert.Equal(identityCount, identity.Count);
-        identity.AddAuthEndpointsIdentity<TestAppUser, TestDbContext>(o => o.Password.RequiredLength = 8);
+        identity.AddAuthEndpointsIdentity<TestAppUser>(o => o.Password.RequiredLength = 8).AddEntityFrameworkStores<TestDbContext>();
         using var provider = identity.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<IdentityOptions>>().Value;
         Assert.Equal(8, options.Password.RequiredLength);
@@ -976,16 +976,15 @@ public class BuildingBlockRouteTests
     }
 
     [Fact]
-    public void SecondFacadeCall_AppliesConfirmedAccountAndPasswordOptions()
+    public void SecondIdentityCall_BuilderConfigureIdentity_AppliesConfirmedAccountAndPasswordOptions()
     {
         var services = new ServiceCollection();
-        services.AddDbContext<TestDbContext>(o => o.UseInMemoryDatabase("identity-second-facade"));
-        services.AddAuthEndpointsIdentity<TestAppUser, TestDbContext>();
-        services.AddAuthEndpoints<TestAppUser, TestDbContext>(o =>
+        services.AddDbContext<TestDbContext>(o => o.UseInMemoryDatabase("identity-second-builder"));
+        services.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
+        services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>().ConfigureIdentity(identity =>
         {
-            o.Passkeys.Enabled = false;
-            o.RequireConfirmedAccount = false;
-            o.ConfigureIdentity = identity => identity.Password.RequiredLength = 8;
+            identity.SignIn.RequireConfirmedAccount = false;
+            identity.Password.RequiredLength = 8;
         });
 
         using var provider = services.BuildServiceProvider();
@@ -995,12 +994,12 @@ public class BuildingBlockRouteTests
     }
 
     [Fact]
-    public void SecondFacadeCall_RegistersRolesWhenTheFirstCallDidNot()
+    public void SecondIdentityCall_RegistersRolesWhenTheFirstCallDidNot()
     {
         var services = new ServiceCollection();
         services.AddDbContext<TestRolesDbContext>(o => o.UseInMemoryDatabase("identity-late-roles"));
-        services.AddAuthEndpointsIdentity<TestAppUser, TestRolesDbContext>();
-        services.AddAuthEndpoints<TestAppUser, IdentityRole, TestRolesDbContext>(o => o.Passkeys.Enabled = false);
+        services.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestRolesDbContext>();
+        services.AddAuthEndpoints<TestAppUser>().AddRoles<IdentityRole>().AddEntityFrameworkStores<TestRolesDbContext>();
 
         using var provider = services.BuildServiceProvider();
         Assert.NotNull(provider.GetService<RoleManager<IdentityRole>>());
@@ -1008,51 +1007,46 @@ public class BuildingBlockRouteTests
     }
 
     [Fact]
-    public void SecondFacadeCall_SameRoleType_DoesNotThrow()
+    public void SecondBuilderCall_SameRoleType_DoesNotThrow()
     {
         var services = new ServiceCollection();
         services.AddDbContext<TestRolesDbContext>(o => o.UseInMemoryDatabase("identity-same-role"));
-        services.AddAuthEndpoints<TestAppUser, IdentityRole, TestRolesDbContext>(o => o.Passkeys.Enabled = false);
-        services.AddAuthEndpoints<TestAppUser, IdentityRole, TestRolesDbContext>(o => o.Passkeys.Enabled = false);
+        services.AddAuthEndpoints<TestAppUser>().AddRoles<IdentityRole>().AddEntityFrameworkStores<TestRolesDbContext>();
+        services.AddAuthEndpoints<TestAppUser>().AddRoles<IdentityRole>().AddEntityFrameworkStores<TestRolesDbContext>();
 
         using var provider = services.BuildServiceProvider();
         Assert.NotNull(provider.GetService<RoleManager<IdentityRole>>());
     }
 
     [Fact]
-    public void SecondFacadeCall_ConflictingRoleType_Throws()
+    public void SecondBuilderCall_ConflictingRoleType_Throws()
     {
         var services = new ServiceCollection();
         services.AddDbContext<TestRolesDbContext>(o => o.UseInMemoryDatabase("identity-role-conflict"));
-        services.AddAuthEndpoints<TestAppUser, IdentityRole, TestRolesDbContext>(o => o.Passkeys.Enabled = false);
+        services.AddAuthEndpoints<TestAppUser>().AddRoles<IdentityRole>().AddEntityFrameworkStores<TestRolesDbContext>();
 
         var conflict = Assert.Throws<InvalidOperationException>(() =>
-            services.AddAuthEndpoints<TestAppUser, OtherRole, TestRolesDbContext>(o => o.Passkeys.Enabled = false));
+            services.AddAuthEndpoints<TestAppUser>().AddRoles<OtherRole>().AddEntityFrameworkStores<TestRolesDbContext>());
         Assert.Contains("RoleManager<IdentityRole>", conflict.Message, StringComparison.Ordinal);
         Assert.Contains("RoleManager<OtherRole>", conflict.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void FacadePlusExplicitAdd_DoesNotDuplicatePolicies()
+    public void BuilderPlusExplicitAdd_DoesNotDuplicatePolicies()
     {
         var services = new ServiceCollection();
-        services.AddDbContext<TestDbContext>(o => o.UseInMemoryDatabase("facade-plus-add"));
-        services.AddAuthEndpoints<TestAppUser, TestDbContext>(o =>
-        {
-            o.Passkeys.ServerDomain = "localhost";
-            o.Jwt.Enabled = true;
-            o.Jwt.Configure = jwt =>
-            {
-                jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
-            };
-        });
+        services.AddDbContext<TestDbContext>(o => o.UseInMemoryDatabase("builder-plus-add"));
+        services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>()
+            .AddPassword()
+            .AddPasskeys(passkeys => passkeys.ServerDomain = "localhost")
+            .AddJwt(jwt => jwt.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!");
         services.AddTransient<IEmailSender<TestAppUser>, TestEmailSender>();
         services.AddPasswordEndpoints();
         services.AddCookieSessionEndpoints();
         services.AddBearerSessionEndpoints();
         services.AddAccountManagementEndpoints();
         services.AddPasskeyEndpoints<TestAppUser>();
-        services.AddAuthEndpointsIdentity<TestAppUser, TestDbContext>();
+        services.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
         services.AddBearerAuthEndpoints();
 
         using var provider = services.BuildServiceProvider();

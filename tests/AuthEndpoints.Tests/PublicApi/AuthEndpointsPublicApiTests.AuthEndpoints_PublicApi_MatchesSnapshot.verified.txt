@@ -11,51 +11,35 @@
     {
         public static Microsoft.AspNetCore.Builder.IApplicationBuilder UseAuthEndpoints(this Microsoft.AspNetCore.Builder.IApplicationBuilder app) { }
     }
-    public sealed class AuthEndpointsEmailCodeOptions
+    public abstract class AuthEndpointsBuilder
     {
-        public AuthEndpointsEmailCodeOptions() { }
-        public System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? Configure { get; set; }
-        public bool Enabled { get; set; }
-    }
-    public sealed class AuthEndpointsEmailConfirmationOptions
-    {
-        public AuthEndpointsEmailConfirmationOptions() { }
-        public System.Collections.Generic.IList<string> AllowedRedirectOrigins { get; set; }
-        public string? ConfirmEmailRedirectUri { get; set; }
+        public Microsoft.AspNetCore.Identity.IdentityBuilder Identity { get; }
+        public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
+        public System.Type UserType { get; }
+        public AuthEndpoints.AuthEndpointsBuilder AddEmailCode(System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? configure = null) { }
+        public AuthEndpoints.AuthEndpointsBuilder AddIdentityBearer() { }
+        public AuthEndpoints.AuthEndpointsBuilder AddJwt(System.Action<AuthEndpoints.Jwt.SimpleJwtOptions> configure) { }
+        public AuthEndpoints.AuthEndpointsBuilder AddPasskeys(System.Action<AuthEndpoints.PasskeyFeatureOptions>? configure = null) { }
+        public AuthEndpoints.AuthEndpointsBuilder AddPassword(System.Action<AuthEndpoints.PasswordFeatureOptions>? configure = null) { }
+        public AuthEndpoints.AuthEndpointsBuilder AddRoles<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TRole>()
+            where TRole :  class { }
+        public AuthEndpoints.AuthEndpointsBuilder AddStores(AuthEndpoints.AuthEndpointsStores stores) { }
+        public AuthEndpoints.AuthEndpointsBuilder ConfigureIdentity(System.Action<Microsoft.AspNetCore.Identity.IdentityOptions> configure) { }
     }
     public static class AuthEndpointsEndpointRouteBuilderExtensions
     {
-        public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapAuthEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)
+        public static Microsoft.AspNetCore.Routing.RouteGroupBuilder MapAuthEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string path, AuthEndpoints.AuthEndpointsSession session)
             where TUser :  class, new () { }
     }
-    public sealed class AuthEndpointsJwtOptions
+    public static class AuthEndpointsJson
     {
-        public AuthEndpointsJwtOptions() { }
-        public System.Action<AuthEndpoints.Jwt.SimpleJwtOptions>? Configure { get; set; }
-        public bool Enabled { get; set; }
-        public string Path { get; set; }
+        public static System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver TypeInfoResolver { get; }
     }
     public sealed class AuthEndpointsOptions
     {
         public AuthEndpointsOptions() { }
-        public System.Action<Microsoft.AspNetCore.Identity.IdentityOptions>? ConfigureIdentity { get; set; }
-        public System.Action<Microsoft.AspNetCore.Identity.IdentityPasskeyOptions>? ConfigurePasskeys { get; set; }
-        public AuthEndpoints.AuthEndpointsEmailCodeOptions EmailCode { get; set; }
-        public AuthEndpoints.AuthEndpointsEmailConfirmationOptions EmailConfirmation { get; set; }
-        public string IdentityPath { get; set; }
-        public AuthEndpoints.AuthEndpointsJwtOptions Jwt { get; set; }
-        public string PasskeyPath { get; set; }
-        public AuthEndpoints.AuthEndpointsPasskeyOptions Passkeys { get; set; }
-        public AuthEndpoints.AuthEndpointsReAuthOptions ReAuth { get; }
-        public bool RequireConfirmedAccount { get; set; }
+        public AuthEndpoints.EmailConfirmationOptions EmailConfirmation { get; set; }
         public bool RequireEmailSenderInProduction { get; set; }
-        public AuthEndpoints.AuthEndpointsSignIn SignIn { get; set; }
-    }
-    public sealed class AuthEndpointsPasskeyOptions
-    {
-        public AuthEndpointsPasskeyOptions() { }
-        public bool Enabled { get; set; }
-        public string? ServerDomain { get; set; }
     }
     public sealed class AuthEndpointsReAuthOptions
     {
@@ -64,20 +48,15 @@
     }
     public static class AuthEndpointsServiceCollectionExtensions
     {
-        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddAuthEndpoints<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
-            where TUser :  class, new ()
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddAuthEndpoints<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AuthEndpoints.AuthEndpointsSignIn signIn, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
-            where TUser :  class, new ()
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddAuthEndpoints<TUser, TRole, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
-            where TUser :  class, new ()
-            where TRole :  class
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddAuthEndpoints<TUser, TRole, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AuthEndpoints.AuthEndpointsSignIn signIn, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
-            where TUser :  class, new ()
-            where TRole :  class
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
+        public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
+            where TUser :  class, new () { }
+        public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TKey : System.IEquatable<TKey> { }
+        public static AuthEndpoints.AuthEndpointsBuilder AddAuthEndpoints<TUser, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TRole, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.AuthEndpointsOptions>? configure = null)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TRole : Microsoft.AspNetCore.Identity.IdentityRole<TKey>
+            where TKey : System.IEquatable<TKey> { }
     }
     public enum AuthEndpointsSession
     {
@@ -85,10 +64,18 @@
         IdentityBearer = 1,
         Jwt = 2,
     }
-    public enum AuthEndpointsSignIn
+    public abstract class AuthEndpointsStores
     {
-        Cookie = 0,
-        IdentityBearer = 1,
+        protected AuthEndpointsStores() { }
+        public abstract void Register<TUser>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.AspNetCore.Identity.IdentityBuilder identity)
+            where TUser :  class, new ();
+        public virtual void Register<TUser, TKey>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.AspNetCore.Identity.IdentityBuilder identity)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TKey : System.IEquatable<TKey> { }
+        public virtual void Register<TUser, TRole, TKey>(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.AspNetCore.Identity.IdentityBuilder identity)
+            where TUser : Microsoft.AspNetCore.Identity.IdentityUser<TKey>, new ()
+            where TRole : Microsoft.AspNetCore.Identity.IdentityRole<TKey>
+            where TKey : System.IEquatable<TKey> { }
     }
     public sealed class EmailConfirmationOptions
     {
@@ -101,41 +88,22 @@
     {
         System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, AuthEndpoints.SignInCompletionContext context, System.Threading.CancellationToken cancellationToken = default);
     }
-    public sealed class PasskeyScenarioOptions
+    public sealed class PasskeyFeatureOptions
     {
-        public PasskeyScenarioOptions() { }
+        public PasskeyFeatureOptions() { }
+        public bool Management { get; set; }
         public string? ServerDomain { get; set; }
+        public bool SignUp { get; set; }
     }
-    public static class PasswordAuthEndpointRouteBuilderExtensions
+    public sealed class PasswordFeatureOptions
     {
-        public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordAuth<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)
-            where TUser :  class, new () { }
-    }
-    public sealed class PasswordAuthOptions
-    {
-        public PasswordAuthOptions() { }
-        public System.Action<Microsoft.AspNetCore.Identity.IdentityOptions>? ConfigureIdentity { get; set; }
-        public AuthEndpoints.EmailConfirmationOptions EmailConfirmation { get; }
-        public System.Action<AuthEndpoints.Jwt.SimpleJwtOptions>? Jwt { get; set; }
-        public AuthEndpoints.PasskeyScenarioOptions Passkeys { get; }
-        public string Path { get; set; }
-        public bool RequireConfirmedAccount { get; set; }
-        public bool RequireEmailSenderInProduction { get; set; }
-        public AuthEndpoints.AuthEndpointsSession Session { get; set; }
-    }
-    public static class PasswordAuthServiceCollectionExtensions
-    {
-        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddPasswordAuth<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.PasswordAuthOptions>? configure = null)
-            where TUser :  class, new ()
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddPasswordAuth<TUser, TRole, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.PasswordAuthOptions>? configure = null)
-            where TUser :  class, new ()
-            where TRole :  class
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
+        public PasswordFeatureOptions() { }
+        public bool Recovery { get; set; }
+        public bool SignUp { get; set; }
     }
     public static class SignInCompleterServiceCollectionExtensions
     {
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSignInCompleter<TUser, TCompleter>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name)
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSignInCompleter<TUser, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TCompleter>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string name)
             where TUser :  class
             where TCompleter :  class, AuthEndpoints.ISignInCompleter<TUser> { }
     }
@@ -180,11 +148,6 @@ namespace AuthEndpoints.EmailCode
         public DevelopmentEmailCodeSender(Microsoft.Extensions.Logging.ILogger<AuthEndpoints.EmailCode.DevelopmentEmailCodeSender<TUser>> logger) { }
         public System.Threading.Tasks.Task SendSignInCodeAsync(AuthEndpoints.EmailCode.EmailCodeMessage<TUser> message, System.Threading.CancellationToken cancellationToken = default) { }
     }
-    public class EmailCodeConfiguration : Microsoft.EntityFrameworkCore.IEntityTypeConfiguration<AuthEndpoints.EmailCode.EmailCodeEntry>
-    {
-        public EmailCodeConfiguration() { }
-        public void Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<AuthEndpoints.EmailCode.EmailCodeEntry> builder) { }
-    }
     public static class EmailCodeEndpointRouteBuilderExtensions
     {
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapEmailCodeEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)
@@ -201,12 +164,6 @@ namespace AuthEndpoints.EmailCode
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapEmailCodeSignInEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string completer)
             where TUser :  class, new () { }
-    }
-    public static class EmailCodeEndpoints<TUser>
-        where TUser :  class, new ()
-    {
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<AuthEndpoints.EmailCode.EmailCodeSendResponse>, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem>> Send([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.EmailCode.EmailCodeSendRequest request, Microsoft.AspNetCore.Http.HttpContext httpContext, System.Threading.CancellationToken cancellationToken) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> Verify([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.EmailCode.EmailCodeVerifyRequest request, [Microsoft.AspNetCore.Mvc.FromQuery] bool? useCookies, [Microsoft.AspNetCore.Mvc.FromQuery] bool? useSessionCookies, Microsoft.AspNetCore.Http.HttpContext httpContext, System.Threading.CancellationToken cancellationToken) { }
     }
     public class EmailCodeEntry
     {
@@ -225,11 +182,30 @@ namespace AuthEndpoints.EmailCode
         public System.DateTime? SupersededAt { get; set; }
         public string? UserId { get; set; }
     }
+    public sealed class EmailCodeIssueRules
+    {
+        public EmailCodeIssueRules() { }
+        public System.DateTime? CooldownSince { get; init; }
+        public required System.DateTime DeleteExpiredBefore { get; init; }
+        public required AuthEndpoints.EmailCode.EmailCodeLiveness Liveness { get; init; }
+    }
+    public enum EmailCodeIssueStatus
+    {
+        Issued = 0,
+        Cooldown = 1,
+        Conflict = 2,
+    }
     public sealed class EmailCodeLinkContext
     {
         public EmailCodeLinkContext() { }
         public required string LinkUri { get; init; }
         public required string Token { get; init; }
+    }
+    public readonly struct EmailCodeLiveness : System.IEquatable<AuthEndpoints.EmailCode.EmailCodeLiveness>
+    {
+        public EmailCodeLiveness(System.DateTime Now, int MaxAttempts) { }
+        public int MaxAttempts { get; init; }
+        public System.DateTime Now { get; init; }
     }
     public sealed class EmailCodeMagicLinkOptions
     {
@@ -250,10 +226,6 @@ namespace AuthEndpoints.EmailCode
         public string? LinkUrl { get; init; }
         public required AuthEndpoints.EmailCode.EmailCodePurpose Purpose { get; init; }
         public TUser User { get; init; }
-    }
-    public static class EmailCodeModelBuilderExtensions
-    {
-        public static Microsoft.EntityFrameworkCore.ModelBuilder UseEmailCodes(this Microsoft.EntityFrameworkCore.ModelBuilder builder) { }
     }
     public sealed class EmailCodeOptions
     {
@@ -301,16 +273,6 @@ namespace AuthEndpoints.EmailCode
         public int ExpiresInSeconds { get; init; }
         public int ResendAfterSeconds { get; init; }
     }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class EmailCodeSignInContext
-    {
-        public EmailCodeSignInContext() { }
-        public bool IsNewUser { get; init; }
-        public bool? UseCookies { get; init; }
-        public bool? UseSessionCookies { get; init; }
-    }
     public enum EmailCodeUnconfirmedAccounts
     {
         ConfirmAndResetCredentials = 0,
@@ -330,74 +292,36 @@ namespace AuthEndpoints.EmailCode
     {
         System.Threading.Tasks.Task SendSignInCodeAsync(AuthEndpoints.EmailCode.EmailCodeMessage<TUser> message, System.Threading.CancellationToken cancellationToken = default);
     }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public interface IEmailCodeSignInCompleter<TUser>
-        where TUser :  class
+    public interface IEmailCodeStore
     {
-        System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, AuthEndpoints.EmailCode.EmailCodeSignInContext context, System.Threading.CancellationToken cancellationToken = default);
-    }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class IdentityEmailCodeSignInCompleter<TUser> : AuthEndpoints.EmailCode.IEmailCodeSignInCompleter<TUser>
-        where TUser :  class
-    {
-        public IdentityEmailCodeSignInCompleter(Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) { }
-        public System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, AuthEndpoints.EmailCode.EmailCodeSignInContext context, System.Threading.CancellationToken cancellationToken = default) { }
+        System.Threading.Tasks.Task<int> CountIssuedSinceAsync(string emailHash, AuthEndpoints.EmailCode.EmailCodeRowPurpose purpose, System.DateTime since, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<AuthEndpoints.EmailCode.EmailCodeEntry?> FindLiveByEmailAsync(string emailHash, AuthEndpoints.EmailCode.EmailCodeRowPurpose purpose, string? userId, AuthEndpoints.EmailCode.EmailCodeLiveness liveness, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<AuthEndpoints.EmailCode.EmailCodeEntry?> FindLiveByLinkTokenAsync(string linkTokenHash, AuthEndpoints.EmailCode.EmailCodeLiveness liveness, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<AuthEndpoints.EmailCode.EmailCodeIssueStatus> IssueAsync(AuthEndpoints.EmailCode.EmailCodeEntry entry, AuthEndpoints.EmailCode.EmailCodeIssueRules rules, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<bool> TryConsumeAsync(string id, AuthEndpoints.EmailCode.EmailCodeLiveness liveness, bool attemptReserved, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<bool> TryReleaseAttemptAsync(string id, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<bool> TryReserveAttemptAsync(string id, AuthEndpoints.EmailCode.EmailCodeLiveness liveness, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<bool> TryUnconsumeAsync(string id, System.Threading.CancellationToken cancellationToken);
     }
     public static class ServiceCollectionExtensions
     {
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddEmailCodeEndpoints<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? configure = null)
-            where TUser :  class, new ()
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddEmailCodeSendEndpoints<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? configure = null)
-            where TUser :  class, new ()
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-        [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-            "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-            "ions.Default. Removed in 5.0.")]
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddEmailCodeSignInCompleter<TUser, TCompleter>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
-            where TUser :  class
-            where TCompleter :  class, AuthEndpoints.EmailCode.IEmailCodeSignInCompleter<TUser> { }
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddEmailCodeSignInEndpoints<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? configure = null)
-            where TUser :  class, new ()
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddEmailCodeEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? configure = null)
+            where TUser :  class, new () { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddEmailCodeSendEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? configure = null)
+            where TUser :  class, new () { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddEmailCodeSignInEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.EmailCode.EmailCodeOptions>? configure = null)
+            where TUser :  class, new () { }
     }
 }
 namespace AuthEndpoints.External.OAuth
 {
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class CookieExternalLoginCompleter<TUser> : AuthEndpoints.External.OAuth.IExternalLoginCompleter<TUser>
-        where TUser :  class
-    {
-        public CookieExternalLoginCompleter(Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, Microsoft.Extensions.Options.IOptions<AuthEndpoints.External.OAuth.ExternalAuthOptions> options) { }
-        public System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, Microsoft.AspNetCore.Identity.ExternalLoginInfo info, string? returnUrl, System.Threading.CancellationToken cancellationToken = default) { }
-    }
-    public static class ExternalAccountEndpoints<TUser>
-        where TUser :  class, new ()
-    {
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> LinkCallback(string scheme, [Microsoft.AspNetCore.Mvc.FromQuery] string? returnUrl, [Microsoft.AspNetCore.Mvc.FromQuery] string? error, [Microsoft.AspNetCore.Mvc.FromQuery] string? error_description, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.Extensions.Options.IOptions<AuthEndpoints.External.OAuth.ExternalAuthOptions> options, Microsoft.AspNetCore.Http.HttpContext httpContext) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> ListLogins(Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Http.HttpContext httpContext) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> ListProviders(System.Collections.Generic.IEnumerable<AuthEndpoints.External.OAuth.IExternalAuthProvider> providers, Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider schemes) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> RemoveLogin([Microsoft.AspNetCore.Mvc.FromRoute] string loginProvider, [Microsoft.AspNetCore.Mvc.FromRoute] string providerKey, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Identity.IdentityOptions> identityOptions, Microsoft.AspNetCore.Http.HttpContext httpContext) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> StartLink(string scheme, [Microsoft.AspNetCore.Mvc.FromQuery] string? returnUrl, Microsoft.AspNetCore.Http.HttpContext context, Microsoft.AspNetCore.Routing.LinkGenerator linkGenerator, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, System.Collections.Generic.IEnumerable<AuthEndpoints.External.OAuth.IExternalAuthProvider> providers) { }
-    }
     public sealed class ExternalAuthBuilder
     {
         public ExternalAuthBuilder(System.Type userType, Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
         public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
         public System.Type UserType { get; }
-        [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-            "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-            "ions.Default. Removed in 5.0.")]
-        public AuthEndpoints.External.OAuth.ExternalAuthBuilder AddCompleter<TCompleter>()
-            where TCompleter :  class { }
         public AuthEndpoints.External.OAuth.ExternalAuthBuilder AddProvider(AuthEndpoints.External.OAuth.IExternalAuthProvider provider) { }
-        public AuthEndpoints.External.OAuth.ExternalAuthBuilder AddProvider<TProvider>()
+        public AuthEndpoints.External.OAuth.ExternalAuthBuilder AddProvider<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TProvider>()
             where TProvider :  class, AuthEndpoints.External.OAuth.IExternalAuthProvider { }
     }
     public static class ExternalAuthEndpointRouteBuilderExtensions
@@ -422,12 +346,6 @@ namespace AuthEndpoints.External.OAuth
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapExternalAuthProvider<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string scheme, string completer)
             where TUser :  class, new () { }
-    }
-    public static class ExternalAuthEndpoints<TUser>
-        where TUser :  class, new ()
-    {
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> Callback(string expectedProvider, [Microsoft.AspNetCore.Mvc.FromQuery] string? returnUrl, [Microsoft.AspNetCore.Mvc.FromQuery] string? error, [Microsoft.AspNetCore.Mvc.FromQuery] string? error_description, AuthEndpoints.External.OAuth.ExternalLoginService<TUser> loginService, AuthEndpoints.External.OAuth.IExternalLoginCompleter<TUser> completer, Microsoft.Extensions.Options.IOptions<AuthEndpoints.External.OAuth.ExternalAuthOptions> options, Microsoft.AspNetCore.Http.HttpContext httpContext, System.Threading.CancellationToken cancellationToken) { }
-        public static Microsoft.AspNetCore.Http.IResult Login([Microsoft.AspNetCore.Mvc.FromQuery] string? returnUrl, Microsoft.AspNetCore.Http.HttpContext context, Microsoft.AspNetCore.Routing.LinkGenerator linkGenerator, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, AuthEndpoints.External.OAuth.IExternalAuthProvider provider) { }
     }
     public sealed class ExternalAuthOptions
     {
@@ -490,23 +408,6 @@ namespace AuthEndpoints.External.OAuth
         string LoginPath { get; }
         string Scheme { get; }
     }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public interface IExternalLoginCompleter<TUser>
-        where TUser :  class
-    {
-        System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, Microsoft.AspNetCore.Identity.ExternalLoginInfo info, string? returnUrl, System.Threading.CancellationToken cancellationToken = default);
-    }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class JwtExternalLoginCompleter<TUser> : AuthEndpoints.External.OAuth.IExternalLoginCompleter<TUser>
-        where TUser :  class
-    {
-        public JwtExternalLoginCompleter(Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<TUser> claimsFactory, AuthEndpoints.Jwt.IRefreshTokenService refreshTokenService, AuthEndpoints.Jwt.RefreshTokenCookieWriter refreshTokenCookieWriter, Microsoft.Extensions.Options.IOptions<AuthEndpoints.External.OAuth.ExternalAuthOptions> options) { }
-        public System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, Microsoft.AspNetCore.Identity.ExternalLoginInfo info, string? returnUrl, System.Threading.CancellationToken cancellationToken = default) { }
-    }
     public static class OAuthTicketChain
     {
         public static void Seal(Microsoft.AspNetCore.Authentication.OAuth.OAuthEvents events, System.Func<Microsoft.AspNetCore.Authentication.OAuth.OAuthCreatingTicketContext, System.Threading.Tasks.Task> enrich) { }
@@ -519,6 +420,19 @@ namespace AuthEndpoints.External.OAuth
 }
 namespace AuthEndpoints.Identity
 {
+    public sealed class AccountInfoRequest
+    {
+        public AccountInfoRequest() { }
+        public string? NewEmail { get; init; }
+        public string? NewPassword { get; init; }
+        public string? OldPassword { get; init; }
+    }
+    public sealed class AccountInfoResponse
+    {
+        public AccountInfoResponse() { }
+        public string? Email { get; init; }
+        public required bool IsEmailConfirmed { get; init; }
+    }
     public static class AccountManagementEndpointRouteBuilderExtensions
     {
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapAccountManagementEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string? confirmEmailEndpointName = null)
@@ -527,6 +441,20 @@ namespace AuthEndpoints.Identity
     public static class AccountManagementServiceCollectionExtensions
     {
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddAccountManagementEndpoints(this Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
+    }
+    public enum AccountSecurityEventKind
+    {
+        PasswordSet = 1,
+        PasswordRemoved = 2,
+        RegistrationAttempted = 3,
+    }
+    public sealed record AccountSecurityEvent<TUser> : System.IEquatable<AuthEndpoints.Identity.AccountSecurityEvent<TUser>>
+        where TUser :  class
+    {
+        public AccountSecurityEvent(AuthEndpoints.Identity.AccountSecurityEventKind Kind, TUser User, string? Email) { }
+        public string? Email { get; init; }
+        public AuthEndpoints.Identity.AccountSecurityEventKind Kind { get; init; }
+        public TUser User { get; init; }
     }
     public class AntiforgeryEnforcementMiddleware
     {
@@ -551,8 +479,6 @@ namespace AuthEndpoints.Identity
     }
     public static class AnyCallerAuthenticationBuilderExtensions
     {
-        [System.Obsolete("Use AuthEndpointsConstants.AnyCallerScheme. Removed in 5.0.")]
-        public const string SchemeName = "AuthEndpoints.AnyCaller";
         public static Microsoft.AspNetCore.Authentication.AuthenticationBuilder AddAnyCallerScheme(this Microsoft.AspNetCore.Authentication.AuthenticationBuilder builder, System.Action<AuthEndpoints.Identity.AnyCallerSchemeOptions>? configure = null, string scheme = "AuthEndpoints.AnyCaller") { }
     }
     public sealed class AnyCallerSchemeOptions
@@ -595,9 +521,13 @@ namespace AuthEndpoints.Identity
     }
     public static class AuthEndpointsIdentityServiceCollectionExtensions
     {
-        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddAuthEndpointsIdentity<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Microsoft.AspNetCore.Identity.IdentityOptions>? configure = null)
-            where TUser :  class, new ()
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
+        public static Microsoft.AspNetCore.Identity.IdentityBuilder AddAuthEndpointsIdentity<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Microsoft.AspNetCore.Identity.IdentityOptions>? configure = null)
+            where TUser :  class, new () { }
+    }
+    public sealed class BearerRefreshRequest
+    {
+        public BearerRefreshRequest() { }
+        public required string RefreshToken { get; init; }
     }
     public static class CallerKindClaimsPrincipalExtensions
     {
@@ -618,6 +548,11 @@ namespace AuthEndpoints.Identity
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapConfirmEmailEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string? confirmEmailEndpointName = null)
             where TUser :  class, new () { }
     }
+    public sealed class ConfirmationEmailRequest
+    {
+        public ConfirmationEmailRequest() { }
+        public required string Email { get; init; }
+    }
     public static class DirectPersonAuthorizationExtensions
     {
         public static Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder RequireDirectPerson(this Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder builder) { }
@@ -634,12 +569,15 @@ namespace AuthEndpoints.Identity
         public EnforceAntiforgeryEndpointFilters(Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery) { }
         public virtual System.Threading.Tasks.ValueTask<object?> InvokeAsync(Microsoft.AspNetCore.Http.EndpointFilterInvocationContext context, Microsoft.AspNetCore.Http.EndpointFilterDelegate next) { }
     }
-    public interface IAccountSecurityEmailSender<TUser>
+    public interface IAccountSecurityNotifier<TUser>
         where TUser :  class
     {
-        System.Threading.Tasks.Task SendPasswordRemovedAsync(TUser user, string email, System.Threading.CancellationToken cancellationToken = default);
-        System.Threading.Tasks.Task SendPasswordSetAsync(TUser user, string email, System.Threading.CancellationToken cancellationToken = default);
-        System.Threading.Tasks.Task SendRegistrationAttemptedAsync(TUser user, string email, System.Threading.CancellationToken cancellationToken = default);
+        System.Threading.Tasks.Task NotifyAsync(AuthEndpoints.Identity.AccountSecurityEvent<TUser> securityEvent, System.Threading.CancellationToken cancellationToken = default);
+    }
+    public interface IUserCreateFailureHandler<TUser>
+        where TUser :  class
+    {
+        bool TryRecover(TUser user, System.Exception exception);
     }
     public static class IdentityApiEndpointRouteBuilderExtensions
     {
@@ -657,39 +595,14 @@ namespace AuthEndpoints.Identity
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.AuthEndpointsSession session, string? confirmEmailEndpointName = null)
             where TUser :  class, new () { }
-        public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.Identity.PasswordLoginMode login, string? confirmEmailEndpointName = null)
-            where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string completer, string? confirmEmailEndpointName = null)
             where TUser :  class, new () { }
     }
-    public class IdentityApiEndpoints<TUser>
-        where TUser :  class, new ()
-    {
-        public IdentityApiEndpoints() { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult, Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult, Microsoft.AspNetCore.Http.HttpResults.RedirectHttpResult>> ConfirmEmail([Microsoft.AspNetCore.Mvc.FromQuery] string userId, [Microsoft.AspNetCore.Mvc.FromQuery] string code, [Microsoft.AspNetCore.Mvc.FromQuery] string? changedEmail, Microsoft.AspNetCore.Http.HttpContext context, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem>> ForgotPassword([Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.ForgotPasswordRequest resetRequest, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static Microsoft.AspNetCore.Http.IResult GetAntiforgeryToken(Microsoft.AspNetCore.Antiforgery.IAntiforgery forgeryService, Microsoft.AspNetCore.Http.HttpContext context) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse>, Microsoft.AspNetCore.Http.HttpResults.EmptyHttpResult, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> Login([Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.LoginRequest login, [Microsoft.AspNetCore.Mvc.FromQuery] bool? useCookies, [Microsoft.AspNetCore.Mvc.FromQuery] bool? useSessionCookies, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse>, Microsoft.AspNetCore.Http.HttpResults.EmptyHttpResult, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> LoginCookie([Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.LoginRequest login, [Microsoft.AspNetCore.Mvc.FromQuery] bool? useSessionCookies, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static Microsoft.AspNetCore.Http.IResult Logout() { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Microsoft.AspNetCore.Identity.Data.InfoResponse>, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.NotFound>> ManageInfoGet(System.Security.Claims.ClaimsPrincipal claimsPrincipal, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Microsoft.AspNetCore.Identity.Data.InfoResponse>, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.NotFound>> ManageInfoPost(System.Security.Claims.ClaimsPrincipal claimsPrincipal, [Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.InfoRequest infoRequest, Microsoft.AspNetCore.Http.HttpContext context, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp, string confirmEmailEndpointName) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Microsoft.AspNetCore.Identity.Data.TwoFactorResponse>, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.NotFound>> ManageTwoFactor(System.Security.Claims.ClaimsPrincipal claimsPrincipal, [Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.TwoFactorRequest tfaRequest, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<Microsoft.AspNetCore.Authentication.BearerToken.AccessTokenResponse>, Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult, Microsoft.AspNetCore.Http.HttpResults.SignInHttpResult, Microsoft.AspNetCore.Http.HttpResults.ChallengeHttpResult>> Refresh([Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.RefreshRequest refreshRequest, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem>> Register([Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.RegisterRequest registration, Microsoft.AspNetCore.Http.HttpContext context, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp, string confirmEmailEndpointName) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.NotFound>> RemovePassword(System.Security.Claims.ClaimsPrincipal claimsPrincipal, Microsoft.AspNetCore.Http.HttpContext context, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Ok> ResendConfirmationEmail([Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.ResendConfirmationEmailRequest resendRequest, System.Security.Claims.ClaimsPrincipal claimsPrincipal, Microsoft.AspNetCore.Http.HttpContext context, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp, string confirmEmailEndpointName) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem>> ResetPassword([Microsoft.AspNetCore.Mvc.FromBody] Microsoft.AspNetCore.Identity.Data.ResetPasswordRequest resetRequest, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.NotFound>> SetPassword(System.Security.Claims.ClaimsPrincipal claimsPrincipal, [Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.Identity.SetPasswordRequest request, Microsoft.AspNetCore.Http.HttpContext context, [Microsoft.AspNetCore.Mvc.FromServices] System.IServiceProvider sp) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> TwoFactorStatus(Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, System.Security.Claims.ClaimsPrincipal user) { }
-    }
-    public sealed class LoggingAccountSecurityEmailSender<TUser> : AuthEndpoints.Identity.IAccountSecurityEmailSender<TUser>
+    public sealed class LoggingAccountSecurityNotifier<TUser> : AuthEndpoints.Identity.IAccountSecurityNotifier<TUser>
         where TUser :  class
     {
-        public LoggingAccountSecurityEmailSender(Microsoft.Extensions.Logging.ILogger<AuthEndpoints.Identity.LoggingAccountSecurityEmailSender<TUser>> logger) { }
-        public System.Threading.Tasks.Task SendPasswordRemovedAsync(TUser user, string email, System.Threading.CancellationToken cancellationToken = default) { }
-        public System.Threading.Tasks.Task SendPasswordSetAsync(TUser user, string email, System.Threading.CancellationToken cancellationToken = default) { }
-        public System.Threading.Tasks.Task SendRegistrationAttemptedAsync(TUser user, string email, System.Threading.CancellationToken cancellationToken = default) { }
+        public LoggingAccountSecurityNotifier(Microsoft.Extensions.Logging.ILogger<AuthEndpoints.Identity.LoggingAccountSecurityNotifier<TUser>> logger) { }
+        public System.Threading.Tasks.Task NotifyAsync(AuthEndpoints.Identity.AccountSecurityEvent<TUser> securityEvent, System.Threading.CancellationToken cancellationToken = default) { }
     }
     public static class PasswordEndpointRouteBuilderExtensions
     {
@@ -699,18 +612,36 @@ namespace AuthEndpoints.Identity
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignInEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.AuthEndpointsSession session)
             where TUser :  class, new () { }
-        public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignInEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.Identity.PasswordLoginMode login)
-            where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignInEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string completer)
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignUpEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string? confirmEmailEndpointName = null)
             where TUser :  class, new () { }
     }
-    public enum PasswordLoginMode
+    public sealed class PasswordLoginRequest
     {
-        Cookie = 0,
-        IdentityBearer = 1,
-        None = 2,
+        public PasswordLoginRequest() { }
+        public required string Email { get; init; }
+        public required string Password { get; init; }
+        public string? TwoFactorCode { get; init; }
+        public string? TwoFactorRecoveryCode { get; init; }
+    }
+    public sealed class PasswordRecoveryRequest
+    {
+        public PasswordRecoveryRequest() { }
+        public required string Email { get; init; }
+    }
+    public sealed class PasswordRegisterRequest
+    {
+        public PasswordRegisterRequest() { }
+        public required string Email { get; init; }
+        public required string Password { get; init; }
+    }
+    public sealed class PasswordResetRequest
+    {
+        public PasswordResetRequest() { }
+        public required string Email { get; init; }
+        public required string NewPassword { get; init; }
+        public required string ResetCode { get; init; }
     }
     public static class PasswordServiceCollectionExtensions
     {
@@ -739,57 +670,48 @@ namespace AuthEndpoints.Identity
         public SetPasswordRequest() { }
         public string? NewPassword { get; init; }
     }
+    public sealed class TwoFactorSettingsRequest
+    {
+        public TwoFactorSettingsRequest() { }
+        public bool? Enable { get; init; }
+        public bool ForgetMachine { get; init; }
+        public bool ResetRecoveryCodes { get; init; }
+        public bool ResetSharedKey { get; init; }
+        public string? TwoFactorCode { get; init; }
+    }
+    public sealed class TwoFactorSettingsResponse
+    {
+        public TwoFactorSettingsResponse() { }
+        public required bool IsMachineRemembered { get; init; }
+        public required bool IsTwoFactorEnabled { get; init; }
+        public string[]? RecoveryCodes { get; init; }
+        public required int RecoveryCodesLeft { get; init; }
+        public required string SharedKey { get; init; }
+    }
+    public sealed class TwoFactorStatusResponse
+    {
+        public TwoFactorStatusResponse() { }
+        public required bool IsTwoFactorEnabled { get; init; }
+        public required int RecoveryCodesLeft { get; init; }
+    }
 }
 namespace AuthEndpoints.Jwt
 {
-    public class AccessTokenGenerator : AuthEndpoints.Jwt.IAccessTokenGenerator
-    {
-        public AccessTokenGenerator(System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler tokenHandler, Microsoft.Extensions.Options.IOptions<AuthEndpoints.Jwt.SimpleJwtOptions> options) { }
-        public string GenerateAccessToken(System.Security.Claims.ClaimsPrincipal user) { }
-    }
-    public class AuthenticationError
-    {
-        public AuthenticationError() { }
-        public required string Code { get; set; }
-        public required string Description { get; set; }
-    }
-    public class AuthenticationResult<TUser>
-        where TUser :  class
-    {
-        public AuthenticationResult() { }
-        public System.Collections.Generic.IEnumerable<AuthEndpoints.Jwt.AuthenticationError> Errors { get; }
-        public bool Succeeded { get; protected set; }
-        public TUser User { get; protected set; }
-        public static AuthEndpoints.Jwt.AuthenticationResult<TUser> Failed(params AuthEndpoints.Jwt.AuthenticationError[] errors) { }
-        public static AuthEndpoints.Jwt.AuthenticationResult<TUser> Success(TUser user) { }
-    }
-    public class DefaultAuthenticator<TUser> : AuthEndpoints.Jwt.IAuthenticator<TUser>
-        where TUser :  class
-    {
-        public DefaultAuthenticator(Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) { }
-        public System.Threading.Tasks.Task<AuthEndpoints.Jwt.AuthenticationResult<TUser>> AuthenticateAsync(string username, string password) { }
-    }
-    public static class EntityFrameworkCoreHelpers
-    {
-        public static Microsoft.EntityFrameworkCore.ModelBuilder UseRefreshToken(this Microsoft.EntityFrameworkCore.ModelBuilder builder) { }
-    }
     public interface IAccessTokenGenerator
     {
         string GenerateAccessToken(System.Security.Claims.ClaimsPrincipal user);
     }
-    public interface IAuthenticator<TUser>
-        where TUser :  class
+    public interface IRefreshTokenStore
     {
-        System.Threading.Tasks.Task<AuthEndpoints.Jwt.AuthenticationResult<TUser>> AuthenticateAsync(string username, string password);
-    }
-    public interface IRefreshTokenService
-    {
-        System.Threading.Tasks.Task<AuthEndpoints.Jwt.RefreshToken> CreateAsync(string userId, string securityStamp, string? familyId = null);
-        System.Threading.Tasks.Task<AuthEndpoints.Jwt.RefreshToken?> GetRefreshTokenAsync(string rawToken);
-        bool IsValid(AuthEndpoints.Jwt.RefreshToken refreshToken);
-        System.Threading.Tasks.Task RevokeAsync(AuthEndpoints.Jwt.RefreshToken refreshToken);
-        System.Threading.Tasks.Task RevokeFamilyAsync(string familyId);
-        System.Threading.Tasks.Task<AuthEndpoints.Jwt.RefreshToken?> RotateAsync(AuthEndpoints.Jwt.RefreshToken refreshToken, string securityStamp);
+        System.Threading.Tasks.Task CreateAsync(AuthEndpoints.Jwt.RefreshToken token, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<AuthEndpoints.Jwt.RefreshToken?> FindByHashAsync(string tokenHash, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<System.DateTime?> FindFamilyAbsoluteExpiresAtAsync(string familyId, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> FindFamilySessionIdsAsync(string familyId, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task RevokeAsync(string id, System.DateTime revokedAt, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task RevokeFamilyAsync(string familyId, System.DateTime revokedAt, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task RevokeSessionsAsync(System.Collections.Generic.IReadOnlyCollection<string> sessionIds, System.DateTime revokedAt, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task SetSessionAsync(string tokenId, string sessionId, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<bool> TryRotateAsync(string presentedId, AuthEndpoints.Jwt.RefreshToken successor, System.DateTime revokedAt, System.Threading.CancellationToken cancellationToken);
     }
     public static class JwtApiEndpointRouteBuilderExtensions
     {
@@ -799,47 +721,6 @@ namespace AuthEndpoints.Jwt
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapJwtSessionEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)
             where TUser :  class, new () { }
-    }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class JwtEmailCodeSignInCompleter<TUser> : AuthEndpoints.EmailCode.IEmailCodeSignInCompleter<TUser>
-        where TUser :  class
-    {
-        public JwtEmailCodeSignInCompleter(Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<TUser> claimsFactory, AuthEndpoints.Jwt.IAccessTokenGenerator accessTokenGenerator, AuthEndpoints.Jwt.IRefreshTokenService refreshTokenService, AuthEndpoints.Jwt.RefreshTokenCookieWriter refreshTokenCookieWriter) { }
-        public System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, AuthEndpoints.EmailCode.EmailCodeSignInContext context, System.Threading.CancellationToken cancellationToken = default) { }
-    }
-    public class JwtEndpoints<TUser>
-        where TUser :  class, new ()
-    {
-        public JwtEndpoints() { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> Create([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.Jwt.SimpleJwtLoginRequest request, AuthEndpoints.Jwt.IAuthenticator<TUser> authenticator, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<TUser> claimsFactory, AuthEndpoints.Jwt.IAccessTokenGenerator accessTokenGenerator, AuthEndpoints.Jwt.IRefreshTokenService refreshTokenService, AuthEndpoints.Jwt.RefreshTokenCookieWriter refreshTokenCookieWriter, Microsoft.AspNetCore.Http.HttpContext context) { }
-        public static Microsoft.AspNetCore.Http.IResult GetAntiforgeryToken(Microsoft.AspNetCore.Antiforgery.IAntiforgery forgeryService, Microsoft.AspNetCore.Http.HttpContext context) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> Logout(Microsoft.AspNetCore.Http.HttpContext context, AuthEndpoints.Jwt.IRefreshTokenService refreshTokenService, AuthEndpoints.Jwt.RefreshTokenCookieWriter refreshTokenCookieWriter) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> Refresh(Microsoft.AspNetCore.Http.HttpContext context, AuthEndpoints.Jwt.IRefreshTokenService refreshTokenService, AuthEndpoints.Jwt.IAccessTokenGenerator tokenGenerator, Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<TUser> claimsFactory, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, AuthEndpoints.Jwt.RefreshTokenCookieWriter refreshTokenCookieWriter) { }
-        [Microsoft.AspNetCore.Authorization.Authorize(AuthenticationSchemes="Bearer")]
-        public static Microsoft.AspNetCore.Http.IResult Verify() { }
-    }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class JwtPasskeySignInCompleter<TUser> : AuthEndpoints.Passkey.IPasskeySignInCompleter<TUser>
-        where TUser :  class
-    {
-        public JwtPasskeySignInCompleter(Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<TUser> claimsFactory, AuthEndpoints.Jwt.IAccessTokenGenerator accessTokenGenerator, AuthEndpoints.Jwt.IRefreshTokenService refreshTokenService, AuthEndpoints.Jwt.RefreshTokenCookieWriter refreshTokenCookieWriter) { }
-        public System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, AuthEndpoints.Passkey.PasskeySignInCompletionContext context, System.Threading.CancellationToken cancellationToken = default) { }
-    }
-    public class JwtSessionOptions
-    {
-        public JwtSessionOptions() { }
-        public System.TimeSpan AbsoluteLifetime { get; set; }
-        public System.TimeSpan RefreshTokenLifetime { get; set; }
-        public AuthEndpoints.Jwt.RefreshTokenTransport RefreshTokenTransport { get; set; }
-    }
-    public class JwtSessionOptionsValidator : Microsoft.Extensions.Options.IValidateOptions<AuthEndpoints.Jwt.JwtSessionOptions>
-    {
-        public JwtSessionOptionsValidator() { }
-        public Microsoft.Extensions.Options.ValidateOptionsResult Validate(string? name, AuthEndpoints.Jwt.JwtSessionOptions options) { }
     }
     public class RefreshToken
     {
@@ -851,34 +732,11 @@ namespace AuthEndpoints.Jwt
         public string? ReplacedByTokenId { get; set; }
         public System.DateTime? RevokedAt { get; set; }
         public required string SecurityStamp { get; set; }
+        public string? SessionId { get; set; }
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public string? Token { get; set; }
         public required string TokenHash { get; set; }
         public required string UserId { get; set; }
-    }
-    public class RefreshTokenConfiguration : Microsoft.EntityFrameworkCore.IEntityTypeConfiguration<AuthEndpoints.Jwt.RefreshToken>
-    {
-        public RefreshTokenConfiguration() { }
-        public void Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<AuthEndpoints.Jwt.RefreshToken> builder) { }
-    }
-    public class RefreshTokenCookieWriter
-    {
-        public static readonly string CookieName;
-        public RefreshTokenCookieWriter() { }
-        public void Delete(Microsoft.AspNetCore.Http.HttpContext context) { }
-        public void Write(Microsoft.AspNetCore.Http.HttpContext context, AuthEndpoints.Jwt.RefreshToken refreshToken, Microsoft.AspNetCore.Http.CookieOptions? options = null) { }
-    }
-    public class RefreshTokenService<TContext> : AuthEndpoints.Jwt.IRefreshTokenService
-        where TContext : Microsoft.EntityFrameworkCore.DbContext
-    {
-        public RefreshTokenService(TContext db) { }
-        public RefreshTokenService(TContext db, System.TimeProvider time, Microsoft.Extensions.Options.IOptions<AuthEndpoints.Jwt.JwtSessionOptions> sessionOptions) { }
-        public System.Threading.Tasks.Task<AuthEndpoints.Jwt.RefreshToken> CreateAsync(string userId, string securityStamp, string? familyId = null) { }
-        public System.Threading.Tasks.Task<AuthEndpoints.Jwt.RefreshToken?> GetRefreshTokenAsync(string rawToken) { }
-        public bool IsValid(AuthEndpoints.Jwt.RefreshToken refreshToken) { }
-        public System.Threading.Tasks.Task RevokeAsync(AuthEndpoints.Jwt.RefreshToken refreshToken) { }
-        public System.Threading.Tasks.Task RevokeFamilyAsync(string familyId) { }
-        public System.Threading.Tasks.Task<AuthEndpoints.Jwt.RefreshToken?> RotateAsync(AuthEndpoints.Jwt.RefreshToken refreshToken, string securityStamp) { }
     }
     public enum RefreshTokenTransport
     {
@@ -887,42 +745,19 @@ namespace AuthEndpoints.Jwt
     }
     public static class ServiceCollectionExtensions
     {
-        public static AuthEndpoints.Jwt.SimpleJwtBuilder AddJwtEndpoints<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
-            where TUser :  class
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-        public static AuthEndpoints.Jwt.SimpleJwtBuilder AddJwtEndpoints<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.Jwt.SimpleJwtOptions> setup, System.Action<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>? jwtSetup = null)
-            where TUser :  class
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
-    }
-    public class SimpleJwtBuilder
-    {
-        public SimpleJwtBuilder(System.Type keyType, System.Type userType, Microsoft.Extensions.DependencyInjection.IServiceCollection services, AuthEndpoints.Jwt.SimpleJwtOptions options) { }
-        public AuthEndpoints.Jwt.SimpleJwtOptions Options { get; }
-        public Microsoft.Extensions.DependencyInjection.IServiceCollection Services { get; }
-        public System.Type UserKeyType { get; }
-        public System.Type UserType { get; }
-        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddAccessTokenGenerator<TGenerator>()
-            where TGenerator :  class { }
-        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddErrorDescriber<TDescriber>()
-            where TDescriber : Microsoft.AspNetCore.Identity.IdentityErrorDescriber { }
-        public virtual AuthEndpoints.Jwt.SimpleJwtBuilder AddRefreshTokenService<TService>()
-            where TService :  class { }
-        protected AuthEndpoints.Jwt.SimpleJwtBuilder AddScoped(System.Type serviceType, System.Type concreteType) { }
-    }
-    public class SimpleJwtLoginRequest
-    {
-        public SimpleJwtLoginRequest() { }
-        public required string Email { get; set; }
-        public required string Password { get; set; }
-        public string? TwoFactorCode { get; set; }
-        public string? TwoFactorRecoveryCode { get; set; }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddJwtEndpoints<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]  TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
+            where TUser :  class { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddJwtEndpoints<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)]  TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.Jwt.SimpleJwtOptions> setup, System.Action<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>? jwtSetup = null)
+            where TUser :  class { }
     }
     public class SimpleJwtOptions
     {
         public SimpleJwtOptions() { }
+        public System.TimeSpan AbsoluteLifetime { get; set; }
         public System.TimeSpan AccessTokenLifetime { get; set; }
         public string Audience { get; set; }
         public string Issuer { get; set; }
+        public System.TimeSpan RefreshTokenLifetime { get; set; }
         public AuthEndpoints.Jwt.RefreshTokenTransport RefreshTokenTransport { get; set; }
         public AuthEndpoints.Jwt.SimpleJwtSigningOptions SigningOptions { get; set; }
         public Microsoft.IdentityModel.Tokens.TokenValidationParameters? TokenValidationParameters { get; set; }
@@ -966,11 +801,6 @@ namespace AuthEndpoints.Jwt
         public string? RefreshToken { get; set; }
         public string TokenType { get; set; }
     }
-    public static class TypeHelper
-    {
-        public static System.Type? FindGenericBaseType(System.Type currentType, System.Type genericBaseType) { }
-        public static System.Type FindKeyType(System.Type userType) { }
-    }
 }
 namespace AuthEndpoints.Passkey
 {
@@ -979,26 +809,9 @@ namespace AuthEndpoints.Passkey
         public DefaultPasskeyUserIdFactory() { }
         public string CreateUserId() { }
     }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public interface IPasskeySignInCompleter<TUser>
-        where TUser :  class
-    {
-        System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, AuthEndpoints.Passkey.PasskeySignInCompletionContext context, System.Threading.CancellationToken cancellationToken = default);
-    }
     public interface IPasskeyUserIdFactory
     {
         string CreateUserId();
-    }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class IdentityPasskeySignInCompleter<TUser> : AuthEndpoints.Passkey.IPasskeySignInCompleter<TUser>
-        where TUser :  class
-    {
-        public IdentityPasskeySignInCompleter(Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) { }
-        public System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> CompleteAsync(Microsoft.AspNetCore.Http.HttpContext httpContext, TUser user, AuthEndpoints.Passkey.PasskeySignInCompletionContext context, System.Threading.CancellationToken cancellationToken = default) { }
     }
     public static class PasskeyApiEndpointRouteBuilderExtensions
     {
@@ -1029,19 +842,6 @@ namespace AuthEndpoints.Passkey
         public System.DateTimeOffset? CreatedAt { get; init; }
         public string CredentialId { get; init; }
         public string? DisplayName { get; init; }
-    }
-    public static class PasskeyEndpoints<TUser>
-        where TUser :  class, new ()
-    {
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<AuthEndpoints.Passkey.PasskeyCredentialResponse>, Microsoft.AspNetCore.Http.HttpResults.NotFound, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> AddPasskey([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.Passkey.PasskeyVerifyAndStoreRequest request, Microsoft.AspNetCore.Http.HttpContext context, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult, Microsoft.AspNetCore.Http.HttpResults.NotFound, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> CreationOptions(Microsoft.AspNetCore.Http.HttpContext context, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok, Microsoft.AspNetCore.Http.HttpResults.NotFound, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> DeletePasskey(string credentialIdUrl, Microsoft.AspNetCore.Http.HttpContext context, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<AuthEndpoints.Passkey.PasskeyListResponse>, Microsoft.AspNetCore.Http.HttpResults.NotFound>> ListPasskeys(System.Security.Claims.ClaimsPrincipal principal, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> Login([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.Passkey.PasskeyLoginRequest request, [Microsoft.AspNetCore.Mvc.FromQuery] bool? useCookies, [Microsoft.AspNetCore.Mvc.FromQuery] bool? useSessionCookies, Microsoft.AspNetCore.Http.HttpContext httpContext, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, AuthEndpoints.Passkey.IPasskeySignInCompleter<TUser> completer, System.Threading.CancellationToken cancellationToken) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> Register(AuthEndpoints.Passkey.PasskeyRegisterRequest request, bool? useCookies, bool? useSessionCookies, Microsoft.AspNetCore.Http.HttpContext httpContext, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.IUserStore<TUser> userStore, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, AuthEndpoints.Passkey.IPasskeySignInCompleter<TUser> completer, string confirmEmailEndpointName, System.Threading.CancellationToken cancellationToken) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> RegisterOptions([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.Passkey.PasskeyRegisterOptionsRequest request, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, AuthEndpoints.Passkey.IPasskeyUserIdFactory userIdFactory) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok, Microsoft.AspNetCore.Http.HttpResults.NotFound, Microsoft.AspNetCore.Http.HttpResults.ValidationProblem, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> RenamePasskey([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.Passkey.PasskeyRenameRequest request, Microsoft.AspNetCore.Http.HttpContext context, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult> RequestOptions([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.Passkey.PasskeyRequestOptionsRequest? request, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) { }
     }
     public record PasskeyListResponse : System.IEquatable<AuthEndpoints.Passkey.PasskeyListResponse>
     {
@@ -1075,17 +875,6 @@ namespace AuthEndpoints.Passkey
         public PasskeyRequestOptionsRequest(string? Email = null) { }
         public string? Email { get; init; }
     }
-    [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-        "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-        "ions.Default. Removed in 5.0.")]
-    public sealed class PasskeySignInCompletionContext
-    {
-        public PasskeySignInCompletionContext() { }
-        public byte[]? CredentialId { get; init; }
-        public required AuthEndpoints.Passkey.PasskeySignInKind Kind { get; init; }
-        public bool? UseCookies { get; init; }
-        public bool? UseSessionCookies { get; init; }
-    }
     public enum PasskeySignInKind
     {
         Login = 0,
@@ -1104,12 +893,6 @@ namespace AuthEndpoints.Passkey
             where TUser :  class { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyManagementEndpoints(this Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyRegisterOptionsEndpoints(this Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
-        [System.Obsolete("Implement ISignInCompleter<TUser> and register it with AddSignInCompleter<TUser, " +
-            "TCompleter>(name). Pass that name to the sign-in map, or set SignInCompletionOpt" +
-            "ions.Default. Removed in 5.0.")]
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeySignInCompleter<TUser, TCompleter>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
-            where TUser :  class
-            where TCompleter :  class, AuthEndpoints.Passkey.IPasskeySignInCompleter<TUser> { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeySignInEndpoints(this Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeySignInEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where TUser :  class { }
@@ -1117,7 +900,7 @@ namespace AuthEndpoints.Passkey
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeySignUpEndpoints<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where TUser :  class { }
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyUserIdFactory(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Func<string> createUserId) { }
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyUserIdFactory<TFactory>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPasskeyUserIdFactory<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)]  TFactory>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services)
             where TFactory :  class, AuthEndpoints.Passkey.IPasskeyUserIdFactory { }
     }
 }
@@ -1152,15 +935,6 @@ namespace AuthEndpoints.ReAuth
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapReAuthEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, bool requireAntiforgery = false)
             where TUser :  class, new () { }
     }
-    public static class ReAuthEndpoints<TUser>
-        where TUser :  class, new ()
-    {
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<AuthEndpoints.ReAuth.AuthMethodsResponse>, Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult>> AuthMethods(System.Security.Claims.ClaimsPrincipal principal, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<AuthEndpoints.ReAuth.AuthMethodsResponse>, Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult>> AuthMethods(System.Security.Claims.ClaimsPrincipal principal, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, System.IServiceProvider services) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<AuthEndpoints.ReAuth.ConfirmIdentityResponse>, Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult, Microsoft.AspNetCore.Http.HttpResults.BadRequest<string>, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> ConfirmIdentity([Microsoft.AspNetCore.Mvc.FromBody] AuthEndpoints.ReAuth.ConfirmIdentityRequest request, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager, Microsoft.AspNetCore.Http.HttpContext context) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult, Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult, Microsoft.AspNetCore.Http.HttpResults.NotFound>> PasskeyOptions(Microsoft.AspNetCore.Http.HttpContext context, Microsoft.AspNetCore.Identity.UserManager<TUser> userManager, Microsoft.AspNetCore.Identity.SignInManager<TUser> signInManager) { }
-        public static System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.HttpResults.Results<Microsoft.AspNetCore.Http.HttpResults.Ok<AuthEndpoints.EmailCode.EmailCodeSendResponse>, Microsoft.AspNetCore.Http.HttpResults.UnauthorizedHttpResult, Microsoft.AspNetCore.Http.HttpResults.ProblemHttpResult>> SendEmailCode(Microsoft.AspNetCore.Http.HttpContext context, System.Threading.CancellationToken cancellationToken) { }
-    }
     public static class ServiceCollectionExtensions
     {
         public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddReAuthScheme(this Microsoft.Extensions.DependencyInjection.IServiceCollection services) { }
@@ -1172,6 +946,7 @@ namespace AuthEndpoints.Sessions
 {
     public class ActiveSession
     {
+        public const int MaxUserAgentLength = 512;
         public ActiveSession() { }
         public System.DateTime CreatedAt { get; set; }
         public System.DateTime ExpiresAt { get; set; }
@@ -1196,10 +971,6 @@ namespace AuthEndpoints.Sessions
         public System.DateTime LastSeenAt { get; init; }
         public string? UserAgent { get; init; }
     }
-    public static class ActiveSessionModelBuilderExtensions
-    {
-        public static Microsoft.EntityFrameworkCore.ModelBuilder UseActiveSessions(this Microsoft.EntityFrameworkCore.ModelBuilder builder) { }
-    }
     public sealed class ActiveSessionOptions
     {
         public ActiveSessionOptions() { }
@@ -1209,9 +980,19 @@ namespace AuthEndpoints.Sessions
     }
     public static class ActiveSessionServiceCollectionExtensions
     {
-        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddActiveSessions<TUser, TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.Sessions.ActiveSessionOptions>? configure = null)
-            where TUser :  class
-            where TContext : Microsoft.EntityFrameworkCore.DbContext { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddActiveSessions<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.Sessions.ActiveSessionOptions>? configure = null)
+            where TUser :  class { }
+    }
+    public interface IActiveSessionStore
+    {
+        System.Threading.Tasks.Task<int> DeleteEndedAsync(System.DateTime now, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<AuthEndpoints.Sessions.ActiveSession?> FindAsync(string id, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AuthEndpoints.Sessions.ActiveSession>> ListActiveAsync(string userId, System.DateTime now, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>> ListUnrevokedIdsAsync(string userId, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task RevokeAsync(System.Collections.Generic.IReadOnlyCollection<string> ids, System.DateTime revokedAt, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task TouchAsync(string id, System.DateTime lastSeenAt, System.DateTime? expiresAt, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task<bool> TryCreateAsync(AuthEndpoints.Sessions.ActiveSession session, System.Threading.CancellationToken cancellationToken);
+        System.Threading.Tasks.Task UpdateStampAsync(string id, string securityStamp, System.DateTime lastSeenAt, System.DateTime? expiresAt, System.Threading.CancellationToken cancellationToken);
     }
     public sealed record RevokeOtherSessionsResponse : System.IEquatable<AuthEndpoints.Sessions.RevokeOtherSessionsResponse>
     {

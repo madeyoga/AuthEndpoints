@@ -67,9 +67,9 @@ public class EmailCodeConfirmIdentitySendTests
     }
 
     [Fact]
-    public async Task PasswordAuth_WithEmailCodeEndpoints_SendsConfirmIdentityEmailCode()
+    public async Task Builder_WithEmailCode_SendsConfirmIdentityEmailCode()
     {
-        await using var host = await SendHost.StartPasswordAuthAsync();
+        await using var host = await SendHost.StartBuilderAsync();
         var email = $"password-auth-{Guid.NewGuid():N}@test.local";
         await host.SeedPasswordlessAsync(email);
 
@@ -120,10 +120,10 @@ public class EmailCodeConfirmIdentitySendTests
             return StartAsync(
                 services =>
                 {
-                    services.AddAuthEndpointsIdentity<TestAppUser, TestDbContext>();
+                    services.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
                     services.AddCookieSessionEndpoints();
                     services.AddAccountManagementEndpoints();
-                    services.AddEmailCodeSignInEndpoints<TestAppUser, TestDbContext>();
+                    services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeSignInEndpoints<TestAppUser>();
                 },
                 app =>
                 {
@@ -139,10 +139,10 @@ public class EmailCodeConfirmIdentitySendTests
             return StartAsync(
                 services =>
                 {
-                    services.AddAuthEndpointsIdentity<TestAppUser, TestDbContext>();
+                    services.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
                     services.AddCookieSessionEndpoints();
                     services.AddAccountManagementEndpoints();
-                    services.AddEmailCodeSendEndpoints<TestAppUser, TestDbContext>();
+                    services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeSendEndpoints<TestAppUser>();
                 },
                 app =>
                 {
@@ -158,19 +158,11 @@ public class EmailCodeConfirmIdentitySendTests
                 });
         }
 
-        public static Task<SendHost> StartPasswordAuthAsync()
+        public static Task<SendHost> StartBuilderAsync()
         {
             return StartAsync(
-                services =>
-                {
-                    services.AddPasswordAuth<TestAppUser, TestDbContext>();
-                    services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>();
-                },
-                app =>
-                {
-                    app.MapPasswordAuth<TestAppUser>();
-                    app.MapGroup("/auth").MapEmailCodeEndpoints<TestAppUser>(AuthEndpointsSession.Cookie);
-                });
+                services => services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>().AddPassword().AddEmailCode(),
+                app => app.MapAuthEndpoints<TestAppUser>("/auth", AuthEndpointsSession.Cookie));
         }
 
         public async Task SeedPasswordlessAsync(string email)
@@ -193,7 +185,7 @@ public class EmailCodeConfirmIdentitySendTests
             using (var scope = App.Services.CreateScope())
             {
                 var users = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
-                var store = scope.ServiceProvider.GetRequiredService<IEmailCodeStore>();
+                var store = scope.ServiceProvider.GetRequiredService<EmailCodeService>();
                 var user = await users.FindByEmailAsync(email);
                 Assert.NotNull(user);
                 var issued = await store.IssueAsync(
@@ -282,7 +274,7 @@ public class EmailCodeConfirmIdentitySendTests
             builder.Services.AddSingleton(mail);
             builder.Services.AddSingleton<IEmailSender<TestAppUser>>(mail);
             builder.Services.AddSingleton<IEmailCodeSender<TestAppUser>>(mail);
-            builder.Services.AddSingleton<IAccountSecurityEmailSender<TestAppUser>>(mail);
+            builder.Services.AddSingleton<IAccountSecurityNotifier<TestAppUser>>(mail);
             configure(builder.Services);
 
             var app = builder.Build();

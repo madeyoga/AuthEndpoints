@@ -20,8 +20,8 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
     /// The sign-in completer stays Identity bearer. Anonymous ceremonies keep antiforgery, because
     /// this map is the 3.x surface used beside cookie sign-in. Pass
     /// <see cref="AuthEndpointsSession.IdentityBearer"/> to omit it on those ceremonies.
-    /// <see cref="AuthEndpoints.Identity.IdentityApiEndpointRouteBuilderExtensions.MapBearerAuthEndpoints{TUser}(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)"/> maps no <c>csrfToken</c> route, and
-    /// the bearer facade passes that session. JWT body refresh omits it on those ceremonies when
+    /// <see cref="AuthEndpoints.Identity.IdentityApiEndpointRouteBuilderExtensions.MapBearerAuthEndpoints{TUser}(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder)"/> maps no <c>csrfToken</c> route.
+    /// JWT body refresh omits it on those ceremonies when
     /// the session is <see cref="AuthEndpointsSession.Jwt"/>. Signed-in passkey changes always
     /// require antiforgery. An <c>Authorization: Bearer</c> access token still skips that check.
     /// </summary>
@@ -83,8 +83,8 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
     /// The returned builder includes that confirm-email group, so later conventions apply to confirm and resend.
     /// When the name is already mapped, <see cref="ConfirmEmailEndpointRouteBuilderExtensions.MapConfirmEmailEndpoints{TUser}"/>
     /// contributes a no-op builder and those conventions do not reach the existing route.
-    /// Register and login use an explicitly registered
-    /// <see cref="IPasskeySignInCompleter{TUser}"/>, otherwise Identity bearer.
+    /// Register and login use <see cref="SignInCompletionOptions.Default"/> when it names a completer,
+    /// otherwise Identity bearer.
     /// A single string is the confirm-email endpoint name, not a completer.
     /// When that string matches a registered completer name, this method logs a warning and still
     /// treats it as the confirm-email name. Pass <see cref="AuthEndpointsSession"/> to select a session.
@@ -150,10 +150,7 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
             nameof(MapPasskeySignInEndpoints));
         if (completer is null)
         {
-            SignInCompleterMap.EnsureConfiguredDefault<TUser>(
-                endpoints,
-                nameof(MapPasskeySignInEndpoints),
-                LegacySignInCompleters.PasskeyWins<TUser>(endpoints.ServiceProvider));
+            SignInCompleterMap.EnsureConfiguredDefault<TUser>(endpoints, nameof(MapPasskeySignInEndpoints));
         }
         else
         {
@@ -326,26 +323,22 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
                 [FromQuery] bool? useCookies,
                 [FromQuery] bool? useSessionCookies,
                 HttpContext httpContext,
-                UserManager<TUser> userManager,
-                IUserStore<TUser> userStore,
-                SignInManager<TUser> signInManager,
-                IPasskeySignInCompleter<TUser> legacyCompleter,
                 CancellationToken cancellationToken) => PasskeyEndpoints<TUser>.Register(
                     request,
                     useCookies,
                     useSessionCookies,
                     httpContext,
-                    userManager,
-                    userStore,
-                    signInManager,
-                    legacyCompleter,
+                    // Resolved here rather than bound, so the request delegate generator can compile the endpoint.
+                    httpContext.RequestServices.GetRequiredService<UserManager<TUser>>(),
+                    httpContext.RequestServices.GetRequiredService<IUserStore<TUser>>(),
+                    httpContext.RequestServices.GetRequiredService<SignInManager<TUser>>(),
                     confirmEmailEndpointName,
                     cancellationToken))
                 .WithSummary("Create a passwordless account and store the attested passkey.")
                 .WithDescription("""
                     After a successful user create, sends the same confirmation email as password register.
-                    Sign-in is completed by IPasskeySignInCompleter unless the map selected a session or completer.
-                    Default IdentityPasskeySignInCompleter: useCookies / useSessionCookies select the application cookie
+                    Sign-in uses the session or completer the map selected, otherwise SignInCompletionOptions.Default,
+                    otherwise Identity bearer: useCookies / useSessionCookies select the application cookie
                     and the body is credentialId; otherwise Identity bearer tokens are issued and that token body is the response.
                     Pass session: AuthEndpointsSession.Jwt or completer: SignInCompleters.Jwt for Simple JWT
                     (access token + refresh cookie, no credentialId).
@@ -364,8 +357,8 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
             login = group.MapPost("/login", PasskeyEndpoints<TUser>.Login)
                 .WithSummary("Sign in with a passkey assertion.")
                 .WithDescription("""
-                    Completes sign-in via IPasskeySignInCompleter unless the map selected a session or completer.
-                    Default IdentityPasskeySignInCompleter:
+                    Sign-in uses the session or completer the map selected, otherwise SignInCompletionOptions.Default,
+                    otherwise Identity bearer:
                     ?useCookies=true → persistent application cookie;
                     ?useSessionCookies=true → session application cookie;
                     neither → Identity bearer token (AccessTokenResponse).
@@ -473,15 +466,29 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
             "AddPasskeyRegisterOptionsEndpoints",
             nameof(MapPasskeyRegisterOptionsEndpoints));
 
-        var group = endpoints.MapGroup("/passkeys");
         // Shared with every session, including cookie. Keep the token check on this one route.
+        return MapPasskeyRegisterOptionsCore<TUser>(endpoints, AuthEndpointsSession.Cookie, nameof(MapPasskeyRegisterOptionsEndpoints));
+    }
+
+    /// <summary>
+    /// Maps <c>POST /passkeys/register/options</c> with the antiforgery rule of <paramref name="session"/>.
+    /// <c>MapAuthEndpoints</c> maps one session, so an Identity bearer or JWT body-refresh client, which has no
+    /// <c>csrfToken</c> route, can still start passkey sign-up.
+    /// </summary>
+    internal static IEndpointConventionBuilder MapPasskeyRegisterOptionsCore<TUser>(
+        IEndpointRouteBuilder endpoints,
+        AuthEndpointsSession session,
+        string mapMethod)
+        where TUser : class, new()
+    {
+        var group = endpoints.MapGroup("/passkeys");
         MapPasskeySignInRoutes<TUser>(
             group,
             confirmEmailEndpointName: AuthEndpointsEndpointNames.ConfirmEmail<TUser>(),
-            nameof(MapPasskeyRegisterOptionsEndpoints),
+            mapMethod,
             completer: null,
             honorDefault: false,
-            AuthEndpointsSession.Cookie,
+            session,
             requestOptions: false,
             registerOptions: true,
             register: false,
@@ -535,10 +542,7 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
         {
             if (honorDefault)
             {
-                SignInCompleterMap.EnsureConfiguredDefault<TUser>(
-                    endpoints,
-                    mapMethod,
-                    LegacySignInCompleters.PasskeyWins<TUser>(endpoints.ServiceProvider));
+                SignInCompleterMap.EnsureConfiguredDefault<TUser>(endpoints, mapMethod);
             }
         }
         else
@@ -585,7 +589,7 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
             return SessionForName(completer);
         }
 
-        if (honorDefault && !LegacySignInCompleters.PasskeyWins<TUser>(endpoints.ServiceProvider))
+        if (honorDefault)
         {
             var configured = endpoints.ServiceProvider.GetService<IOptions<SignInCompletionOptions>>()?.Value.Default;
             if (!string.IsNullOrWhiteSpace(configured))

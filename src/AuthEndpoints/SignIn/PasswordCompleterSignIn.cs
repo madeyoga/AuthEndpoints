@@ -1,21 +1,20 @@
+using System.Diagnostics.CodeAnalysis;
+using AuthEndpoints.Identity;
 using AuthEndpoints.Jwt;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.Data;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.SignIn;
 
 /// <summary>
-/// Password sign-in used by parameterless password maps, by maps that name a session or completer,
-/// and by JWT <c>POST /create</c>. An explicit <c>PasswordLoginMode</c> and the frozen
-/// <c>MapAuthEndpoints</c> facade stay on the 3.4.1 handlers.
+/// The one password sign-in: every password <c>POST /login</c> and JWT <c>POST /create</c> use it.
 /// </summary>
-internal static class PasswordCompleterSignIn<TUser>
+internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>
     where TUser : class
 {
     public static async Task<IResult> Handle(
-        LoginRequest login,
+        PasswordLoginRequest login,
         bool? useCookies,
         bool? useSessionCookies,
         HttpContext httpContext,
@@ -32,15 +31,8 @@ internal static class PasswordCompleterSignIn<TUser>
         var services = httpContext.RequestServices;
         var userManager = services.GetRequiredService<UserManager<TUser>>();
         var signInManager = services.GetRequiredService<SignInManager<TUser>>();
-        var user = await userManager.FindByNameAsync(login.Email);
+        var user = await CheckPasswordAsync(userManager, signInManager, login.Email, login.Password);
         if (user is null)
-        {
-            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, login.Password);
-            return InvalidCredentials();
-        }
-
-        var password = await signInManager.CheckPasswordSignInAsync(user, login.Password, lockoutOnFailure: true);
-        if (!password.Succeeded)
         {
             return InvalidCredentials();
         }
@@ -58,40 +50,75 @@ internal static class PasswordCompleterSignIn<TUser>
             requiresTwoFactorExtension: false);
     }
 
-    public static async Task<IResult> HandleCreate(SimpleJwtLoginRequest request, HttpContext httpContext)
+    public static async Task<IResult> HandleCreate(PasswordLoginRequest request, HttpContext httpContext)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
 
         if (request is null || string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
         {
-            return Results.BadRequest(new
-            {
-                error = "invalid_request",
-                error_description = "The request is missing a required body username or password"
-            });
+            return Results.BadRequest(SimpleJwtInvalidRequestResponse.MissingCredentials);
         }
 
         var services = httpContext.RequestServices;
-        var authenticator = services.GetRequiredService<IAuthenticator<TUser>>();
-        var authenticationResult = await authenticator.AuthenticateAsync(request.Email, request.Password);
-        if (authenticationResult.User is null)
+        var userManager = services.GetRequiredService<UserManager<TUser>>();
+        var signInManager = services.GetRequiredService<SignInManager<TUser>>();
+        var user = await CheckPasswordAsync(userManager, signInManager, request.Email, request.Password);
+        if (user is null)
         {
             return InvalidCredentials();
         }
 
-        var userManager = services.GetRequiredService<UserManager<TUser>>();
-        var signInManager = services.GetRequiredService<SignInManager<TUser>>();
         return await FinishAsync(
             httpContext,
             signInManager,
             userManager,
-            authenticationResult.User,
+            user,
             request.TwoFactorCode,
             request.TwoFactorRecoveryCode,
             useCookies: null,
             useSessionCookies: null,
             SignInCompleters.Jwt,
             requiresTwoFactorExtension: true);
+    }
+
+    /// <summary>
+    /// The password check every session shares. The account is found by user name, which AuthEndpoints sets to the
+    /// email. An unknown account, a null password, a lockout and a not-allowed account each run one password-hash
+    /// verify, so they take about as long as a wrong password. Returns null for every failure.
+    /// </summary>
+    private static async Task<TUser?> CheckPasswordAsync(
+        UserManager<TUser> userManager,
+        SignInManager<TUser> signInManager,
+        string userName,
+        string? password)
+    {
+        // A null password can arrive despite `required`. Treat it like an unknown account, before any lookup.
+        if (string.IsNullOrEmpty(password))
+        {
+            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, password);
+            return null;
+        }
+
+        var user = await userManager.FindByNameAsync(userName);
+        if (user is null)
+        {
+            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, password);
+            return null;
+        }
+
+        var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+        if (!result.Succeeded)
+        {
+            if (result.IsLockedOut || result.IsNotAllowed)
+            {
+                // These results return before the hasher runs. Pay the same cost as a wrong password.
+                PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, password);
+            }
+
+            return null;
+        }
+
+        return user;
     }
 
     private static async Task<IResult> FinishAsync(
