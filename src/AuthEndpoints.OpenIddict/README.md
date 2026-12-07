@@ -4,7 +4,7 @@ An opt-in OAuth 2.0 and OpenID Connect authorization server for AuthEndpoints ap
 
 The core `AuthEndpoints` package does not change and has no OpenIddict dependency. Install this package only in the app that issues tokens.
 
-> **Preview.** This release covers OAuth 2.0 (authorization code + PKCE, refresh, revocation, metadata, and optional dynamic registration) and opt-in [OpenID Connect](#openid-connect-optional): ID tokens, `userinfo`, logout, and the `email`, `email_verified`, and `amr` claims. See [Limitations](#limitations).
+> This release covers OAuth 2.0 (authorization code + PKCE, refresh, revocation, metadata, and optional dynamic registration) and opt-in [OpenID Connect](#openid-connect-optional): ID tokens, `userinfo`, logout, and the `email`, `email_verified`, and `amr` claims. See [Limitations](#limitations).
 
 ## What you get
 
@@ -42,8 +42,8 @@ The default recipe is one registration call, one model call, and one map call, i
 Install the server and its EF Core storage:
 
 ```bash
-dotnet add package AuthEndpoints.OpenIddict --prerelease
-dotnet add package AuthEndpoints.OpenIddict.EntityFrameworkCore --prerelease
+dotnet add package AuthEndpoints.OpenIddict
+dotnet add package AuthEndpoints.OpenIddict.EntityFrameworkCore
 ```
 
 ```csharp
@@ -1006,7 +1006,7 @@ External providers (`AuthEndpoints.OAuth.GitHub`, `AuthEndpoints.OAuth.Google`) 
 
 ## Limitations
 
-This is a preview. These are known gaps, not bugs:
+These are known gaps, not bugs. Planned work is in the [open AuthEndpoints.OpenIddict issues](https://github.com/madeyoga/AuthEndpoints/issues?q=is%3Aissue%20is%3Aopen%20%22AuthEndpoints.OpenIddict%22).
 
 - **OpenID Connect covers sign-in and logout, not every option.** The claims are `sub`, `email`, `email_verified`, and `amr`; there are no `profile`, `phone`, or `address` claims, and no `auth_time`, so `prompt=login` and `max_age` are refused. Logout is RP-initiated only: there is no front-channel or back-channel logout and no session (`sid`) claim. There is no implicit or hybrid flow, so ID tokens come from the token endpoint only.
 - **`amr` depends on the cookie.** A session signed in before `openid` was turned on has no `amr` until the user signs in again, and neither does a sign-in through a completer registered after `AddOAuthServer`. See [How the user signed in](#how-the-user-signed-in).

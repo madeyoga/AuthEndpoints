@@ -1,9 +1,9 @@
 ---
 name: authendpoints-openiddict
-description: "Turn an AuthEndpoints app into an OAuth 2.0 and OpenID Connect provider with AuthEndpoints.OpenIddict (preview). AddOAuthServer, AddEntityFrameworkStores (AuthEndpoints.OpenIddict.EntityFrameworkCore), UseAuthEndpointsOpenIddict, MapOAuthServer, and SeedOAuthClientsAsync set up authorization code + PKCE, rotating refresh tokens, revocation, metadata, a host-rendered consent step, developer apps, and optional client ID metadata documents, dynamic registration, and protected resource metadata for MCP clients. The openid scope turns on ID tokens, userinfo, logout, and the email, email_verified, and amr claims. Use when the project references AuthEndpoints.OpenIddict, or the task is letting other apps, CLIs, or MCP clients sign users in through this app and get access or ID tokens. Not for signing in to this app with GitHub, Google, or another OpenID provider (use the authendpoints skill). Read this skill instead of decompiling the assembly or web-searching the API."
+description: "Turn an AuthEndpoints app into an OAuth 2.0 and OpenID Connect provider with AuthEndpoints.OpenIddict. AddOAuthServer, AddEntityFrameworkStores (AuthEndpoints.OpenIddict.EntityFrameworkCore), UseAuthEndpointsOpenIddict, MapOAuthServer, and SeedOAuthClientsAsync set up authorization code + PKCE, rotating refresh tokens, revocation, metadata, a host-rendered consent step, developer apps, and optional client ID metadata documents, dynamic registration, and protected resource metadata for MCP clients. The openid scope turns on ID tokens, userinfo, logout, and the email, email_verified, and amr claims. Use when the project references AuthEndpoints.OpenIddict, or the task is letting other apps, CLIs, or MCP clients sign users in through this app and get access or ID tokens. Not for signing in to this app with GitHub, Google, or another OpenID provider (use the authendpoints skill). Read this skill instead of decompiling the assembly or web-searching the API."
 license: MIT
 metadata:
-  version: "5.0.0-preview.1"
+  version: "5.0.0"
 ---
 # Run an OAuth server with AuthEndpoints.OpenIddict
 
@@ -13,7 +13,7 @@ Use the symbols, routes, and option names on this page and in `references/`. Do 
 
 This skill ships inside the `AuthEndpoints.OpenIddict` package, so the copy under `~/.nuget/packages/authendpoints.openiddict/<version>/skills/authendpoints-openiddict/` matches the API of that version.
 
-The package is a preview built on OpenIddict 7.7 and depends on `AuthEndpoints` `[5.0.0-preview.1, 6.0.0)`. The core `AuthEndpoints` package has no OpenIddict dependency. Install this package only in the app that issues tokens. Its EF Core storage is the separate `AuthEndpoints.OpenIddict.EntityFrameworkCore` package, released under the same version: `AddEntityFrameworkStores<TContext>()` on the `AddOAuthServer` builder, and `UseAuthEndpointsOpenIddict<TUser>()` in the model.
+The package is built on OpenIddict 7.7 and depends on `AuthEndpoints` `[5.0.0, 6.0.0)`. The core `AuthEndpoints` package has no OpenIddict dependency. Install this package only in the app that issues tokens. Its EF Core storage is the separate `AuthEndpoints.OpenIddict.EntityFrameworkCore` package, released under the same version: `AddEntityFrameworkStores<TContext>()` on the `AddOAuthServer` builder, and `UseAuthEndpointsOpenIddict<TUser>()` in the model.
 
 ## Know the routes
 
@@ -154,7 +154,7 @@ Load only the file the task needs. Each one is self-contained.
 
 ## Limitations
 
-This is a preview. These are known gaps, not bugs. Do not promise these features to the user:
+These are known gaps, not bugs. Do not promise these features to the user:
 
 - **OpenID Connect covers sign-in and logout, not every option.** The claims are `sub`, `email`, `email_verified`, and `amr`; there are no `profile`, `phone`, or `address` claims, and no `auth_time`, so `prompt=login` and `max_age` are refused. Logout is RP-initiated only: there is no front-channel or back-channel logout and no session (`sid`) claim. There is no implicit or hybrid flow, so ID tokens come from the token endpoint only.
 - **`amr` depends on the cookie.** A session signed in before `openid` was turned on has no `amr` until the user signs in again, and neither does a sign-in through a completer registered after `AddOAuthServer`. See [How the user signed in](references/openid-connect.md#how-the-user-signed-in).
