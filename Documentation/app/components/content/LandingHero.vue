@@ -33,7 +33,7 @@
     </template>
 
     <template #description>
-      AuthEndpoints maps passwords, passkeys, emailed codes, GitHub and Google, two-factor, and step-up onto your ASP.NET Core Identity users. CSRF checks, rate limits, and lockout come built in.
+      AuthEndpoints maps passwords, passkeys, emailed codes, GitHub and Google, two-factor, and step-up onto your ASP.NET Core Identity users, with CSRF checks, rate limits, and lockout built in. Add the OAuth server package and AI agents can act for those users too.
     </template>
 
     <template #footer>
@@ -58,7 +58,7 @@
       </div>
 
       <p class="mx-auto mt-4 max-w-xl text-sm text-balance text-muted">
-        Free and MIT licensed · .NET 10 · No hosted service: it runs in your app, on your database
+        40k+ NuGet downloads · Free and MIT licensed · .NET 10 · Runs in your app, on your database
       </p>
     </template>
   </UPageHero>
