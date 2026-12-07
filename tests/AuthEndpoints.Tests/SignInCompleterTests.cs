@@ -79,7 +79,7 @@ public class SignInCompleterTests
     }
 
     [Fact]
-    public async Task NoArgument_PasswordStaysOn3xHandlers_EmailCodeAndPasskeyUseTheIdentityBearerName()
+    public async Task NoArgument_PasswordUsesCookie_EmailCodeAndPasskeyUseIdentityBearer_AllThroughTheRegisteredNames()
     {
         await using var host = await SignInHost.StartAsync(o =>
         {
@@ -96,9 +96,8 @@ public class SignInCompleterTests
             services.AddSignInCompleter<TestAppUser, CountingSignInCompleter>(SignInCompleters.Jwt);
         }, SignInMaps.Defaults))
         {
-            Assert.Equal("LoginCookie", HandlerName(Find(app, "POST /default-cookie/login")));
-            Assert.Equal("Login", HandlerName(Find(app, "POST /default-bearer/login")));
-            Assert.Null(Find(app, "POST /default-cookie/login").Metadata.GetMetadata<SignInCompleterSelection>());
+            Assert.Equal(SignInCompleters.Cookie, Find(app, "POST /default-cookie/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
+            Assert.Equal(SignInCompleters.IdentityBearer, Find(app, "POST /default-bearer/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
             Assert.NotNull(Find(app, "POST /default-email/emailCode/verify").Metadata.GetMetadata<HonorSignInCompletionDefault>());
             Assert.Null(Find(app, "POST /default-passkey/passkeys/login").Metadata.GetMetadata<SignInCompleterSelection>());
         }
@@ -106,12 +105,15 @@ public class SignInCompleterTests
         var cookieEmail = UniqueEmail("default-cookie");
         await host.SeedAsync(cookieEmail);
         var cookie = await host.Client.PostAsync("/default-cookie/login", new { email = cookieEmail, password = TestHelpers.DefaultPassword });
-        await AssertSession(cookie, SessionKind.Cookie, passkeyRegister: false);
+        // 5.0: password login finishes with the completer registered under its session name, like every other map.
+        Assert.Equal("keyed", await MarkerAsync(cookie));
+        Assert.Equal(1, host.Counter.Calls);
 
         var bearerEmail = UniqueEmail("default-bearer");
         await host.SeedAsync(bearerEmail);
         var bearer = await host.Client.PostAsync("/default-bearer/login", new { email = bearerEmail, password = TestHelpers.DefaultPassword });
-        await AssertSession(bearer, SessionKind.IdentityBearer, passkeyRegister: false);
+        Assert.Equal("keyed", await MarkerAsync(bearer));
+        Assert.Equal(2, host.Counter.Calls);
 
         var codeEmail = UniqueEmail("default-code");
         await host.SeedAsync(codeEmail);
@@ -122,16 +124,16 @@ public class SignInCompleterTests
         // 5.0: with no completer named, email code and passkeys finish with the completer registered as
         // IdentityBearer, so replacing that name replaces their default too. 4.x used a separate legacy completer.
         Assert.Equal("keyed", await MarkerAsync(verify));
-        Assert.Equal(1, host.Counter.Calls);
+        Assert.Equal(3, host.Counter.Calls);
 
         var passkeyEmail = UniqueEmail("default-passkey");
         var (register, _) = await host.RegisterPasskeyAsync("/default-passkey/passkeys", passkeyEmail);
         Assert.Equal("keyed", await MarkerAsync(register));
-        Assert.Equal(2, host.Counter.Calls);
+        Assert.Equal(4, host.Counter.Calls);
     }
 
     [Fact]
-    public async Task DefaultOption_SelectsKeyedCompleter_CompositesStayOn3xHandlers()
+    public async Task DefaultOption_SelectsKeyedCompleter_CompositesKeepTheirSession()
     {
         await using var host = await SignInHost.StartAsync(o =>
         {
@@ -139,7 +141,6 @@ public class SignInCompleterTests
             o.Map = app =>
             {
                 app.MapGroup("/password").MapPasswordEndpoints<TestAppUser>();
-                app.MapGroup("/none").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.None, "default-none-confirm");
                 app.MapGroup("/cookie").MapCookieAuthEndpoints<TestAppUser>();
                 app.MapGroup("/bearer").MapBearerAuthEndpoints<TestAppUser>();
                 app.MapGroup("/email").MapEmailCodeEndpoints<TestAppUser>();
@@ -149,12 +150,11 @@ public class SignInCompleterTests
         });
 
         Assert.Equal(SignInCompleters.Jwt, Find(host.App, "POST /password/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
-        Assert.Equal("LoginCookie", HandlerName(Find(host.App, "POST /cookie/login")));
-        Assert.Equal("Login", HandlerName(Find(host.App, "POST /bearer/login")));
+        Assert.Equal(SignInCompleters.Cookie, Find(host.App, "POST /cookie/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
+        Assert.Equal(SignInCompleters.IdentityBearer, Find(host.App, "POST /bearer/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
         Assert.Null(Find(host.App, "POST /cookie/login").Metadata.GetMetadata<HonorSignInCompletionDefault>());
         Assert.Null(Find(host.App, "POST /account/passkeys/login").Metadata.GetMetadata<HonorSignInCompletionDefault>());
         Assert.Null(Find(host.App, "POST /account/passkeys/login").Metadata.GetMetadata<SignInCompleterSelection>());
-        Assert.Null(TryFind(host.App, "POST /none/login"));
 
         var email = UniqueEmail("default-jwt");
         await host.SeedAsync(email);
@@ -421,7 +421,7 @@ public class SignInCompleterTests
     }
 
     [Fact]
-    public async Task ExplicitPasswordLoginMode_BeatsSignInCompletionDefault()
+    public async Task ExplicitSession_BeatsSignInCompletionDefault()
     {
         await using var host = await SignInHost.StartAsync(o =>
         {
@@ -429,17 +429,15 @@ public class SignInCompleterTests
             o.Map = app =>
             {
                 app.MapGroup("/open").MapPasswordEndpoints<TestAppUser>();
-                app.MapGroup("/cookie").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie, "mode-cookie-confirm");
-                app.MapGroup("/bearer").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.IdentityBearer, "mode-bearer-confirm");
+                app.MapGroup("/cookie").MapPasswordEndpoints<TestAppUser>(AuthEndpointsSession.Cookie, "mode-cookie-confirm");
+                app.MapGroup("/bearer").MapPasswordEndpoints<TestAppUser>(AuthEndpointsSession.IdentityBearer, "mode-bearer-confirm");
             };
         });
 
         Assert.Equal(SignInCompleters.Jwt, Find(host.App, "POST /open/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
-        Assert.Equal("LoginCookie", HandlerName(Find(host.App, "POST /cookie/login")));
-        Assert.Null(Find(host.App, "POST /cookie/login").Metadata.GetMetadata<SignInCompleterSelection>());
+        Assert.Equal(SignInCompleters.Cookie, Find(host.App, "POST /cookie/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
         Assert.Null(Find(host.App, "POST /cookie/login").Metadata.GetMetadata<HonorSignInCompletionDefault>());
-        Assert.Equal("Login", HandlerName(Find(host.App, "POST /bearer/login")));
-        Assert.Null(Find(host.App, "POST /bearer/login").Metadata.GetMetadata<SignInCompleterSelection>());
+        Assert.Equal(SignInCompleters.IdentityBearer, Find(host.App, "POST /bearer/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
         Assert.Null(Find(host.App, "POST /bearer/login").Metadata.GetMetadata<HonorSignInCompletionDefault>());
 
         var open = UniqueEmail("open-default");
@@ -525,13 +523,11 @@ public class SignInCompleterTests
             app.MapPasswordEndpoints<TestAppUser>();
             app.MapGroup("/in").MapPasswordSignInEndpoints<TestAppUser>();
             app.MapGroup("/auth").MapJwtPasswordEndpoints<TestAppUser>();
-            app.MapGroup("/mode").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie, "mode-confirm");
         });
 
         Assert.Equal(SignInCompleters.Cookie, Find(app, "POST /login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
         Assert.Equal(SignInCompleters.Cookie, Find(app, "POST /in/login").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
         Assert.Equal(SignInCompleters.Jwt, Find(app, "POST /auth/create").Metadata.GetMetadata<SignInCompleterSelection>()?.Name);
-        Assert.Null(Find(app, "POST /mode/login").Metadata.GetMetadata<SignInCompleterSelection>());
     }
 
     private static void AssertConfirmNameStillDefault(WebApplication app, string prefix, string confirmName)
@@ -599,12 +595,6 @@ public class SignInCompleterTests
         }
 
         return null;
-    }
-
-    private static string? HandlerName(Endpoint endpoint)
-    {
-        return endpoint.Metadata.GetMetadata<MethodInfo>()?.Name
-            ?? endpoint.Metadata.OfType<MethodInfo>().FirstOrDefault()?.Name;
     }
 
     private static async Task AssertSession(HttpResponseMessage response, SessionKind kind, bool passkeyRegister)
@@ -704,8 +694,8 @@ public class SignInCompleterTests
 
         public static void Defaults(WebApplication app)
         {
-            app.MapGroup("/default-cookie").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie, "default-cookie-confirm");
-            app.MapGroup("/default-bearer").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.IdentityBearer, "default-bearer-confirm");
+            app.MapGroup("/default-cookie").MapPasswordEndpoints<TestAppUser>();
+            app.MapGroup("/default-bearer").MapPasswordSignInEndpoints<TestAppUser>(AuthEndpointsSession.IdentityBearer);
             app.MapGroup("/default-email").MapEmailCodeEndpoints<TestAppUser>();
             app.MapGroup("/default-passkey").MapPasskeySignInEndpoints<TestAppUser>("default-passkey-confirm");
         }

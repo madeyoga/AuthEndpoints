@@ -29,56 +29,25 @@ internal static class IdentityEndpointRoutes
 
     public static void MapPasswordLogin<TUser>(
         IEndpointRouteBuilder endpoints,
-        PasswordLoginMode login,
-        string mapMethod,
-        string? completer = null,
-        bool allowUnregisteredBuiltIn = false)
+        string completer,
+        string mapMethod)
         where TUser : class, new()
     {
-        if (completer is not null)
-        {
-            if (!allowUnregisteredBuiltIn
-                || SignInCompleterRegistry.Contains<TUser>(endpoints.ServiceProvider, completer))
-            {
-                SignInCompleterMap.EnsureSelected<TUser>(endpoints, completer, mapMethod);
-            }
-            endpoints.MapPost("/login", (
-                    [FromBody] PasswordLoginRequest loginRequest,
-                    [FromQuery] bool? useCookies,
-                    [FromQuery] bool? useSessionCookies,
-                    HttpContext httpContext) => PasswordCompleterSignIn<TUser>.Handle(
-                        loginRequest,
-                        useCookies,
-                        useSessionCookies,
-                        httpContext,
-                        completer))
-                .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                .WithMetadata(new SignInCompleterSelection(completer))
-                .Track(endpoints, mapMethod);
-            PasswordSignInMap.Mark(endpoints.ServiceProvider);
-            return;
-        }
-
-        switch (login)
-        {
-            case PasswordLoginMode.None:
-                return;
-            case PasswordLoginMode.Cookie:
-                endpoints.MapPost("/login", IdentityApiEndpoints<TUser>.LoginCookie)
-                    .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                    .Track(endpoints, mapMethod);
-                PasswordSignInMap.Mark(endpoints.ServiceProvider);
-                return;
-            case PasswordLoginMode.IdentityBearer:
-                endpoints.MapPost("/login", IdentityApiEndpoints<TUser>.Login)
-                    .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
-                    .WithMetadata(IdentityBearerEndpointMarker.Instance)
-                    .Track(endpoints, mapMethod);
-                PasswordSignInMap.Mark(endpoints.ServiceProvider);
-                return;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(login), login, "Unknown password login mode.");
-        }
+        SignInCompleterMap.EnsureSelected<TUser>(endpoints, completer, mapMethod);
+        endpoints.MapPost("/login", (
+                [FromBody] PasswordLoginRequest loginRequest,
+                [FromQuery] bool? useCookies,
+                [FromQuery] bool? useSessionCookies,
+                HttpContext httpContext) => PasswordCompleterSignIn<TUser>.Handle(
+                    loginRequest,
+                    useCookies,
+                    useSessionCookies,
+                    httpContext,
+                    completer))
+            .RequireRateLimiting(AuthEndpointsConstants.LoginPolicy)
+            .WithMetadata(new SignInCompleterSelection(completer))
+            .Track(endpoints, mapMethod);
+        PasswordSignInMap.Mark(endpoints.ServiceProvider);
     }
 
     public static void MapForgotPassword<TUser>(IEndpointRouteBuilder endpoints, string mapMethod)

@@ -8,8 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AuthEndpoints.SignIn;
 
 /// <summary>
-/// Password sign-in used by parameterless password maps, by maps that name a session or completer,
-/// and by JWT <c>POST /create</c>. An explicit <c>PasswordLoginMode</c> stays on the 3.4.1 handlers.
+/// The one password sign-in: every password <c>POST /login</c> and JWT <c>POST /create</c> use it.
 /// </summary>
 internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>
     where TUser : class

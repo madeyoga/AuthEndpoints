@@ -30,7 +30,7 @@ public class BuildingBlockRouteTests
     {
         var routes = MapIdentity(services => services.AddPasswordEndpoints(), app =>
         {
-            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie);
+            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(AuthEndpointsSession.Cookie);
         });
 
         Assert.Equal(
@@ -50,7 +50,7 @@ public class BuildingBlockRouteTests
     {
         var routes = MapIdentity(services => services.AddPasswordEndpoints(), app =>
         {
-            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.IdentityBearer);
+            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(AuthEndpointsSession.IdentityBearer);
         });
 
         Assert.Contains("POST /identity/login", routes);
@@ -59,11 +59,15 @@ public class BuildingBlockRouteTests
     }
 
     [Fact]
-    public void MapPasswordEndpoints_None_OmitsLogin()
+    public void MapIdentityManagementApi_OmitsLogin()
     {
-        var routes = MapIdentity(services => services.AddPasswordEndpoints(), app =>
+        var routes = MapIdentity(services =>
         {
-            app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.None);
+            services.AddPasswordEndpoints();
+            services.AddAccountManagementEndpoints();
+        }, app =>
+        {
+            app.MapGroup("/identity").MapIdentityManagementApi<TestAppUser>();
         });
 
         Assert.DoesNotContain("POST /identity/login", routes);
@@ -103,7 +107,7 @@ public class BuildingBlockRouteTests
         {
             var group = app.MapGroup("/identity");
             group.MapConfirmEmailEndpoints<TestAppUser>("custom-confirm");
-            group.MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.None, "custom-confirm");
+            group.MapPasswordSignUpEndpoints<TestAppUser>("custom-confirm");
             group.MapAccountManagementEndpoints<TestAppUser>("custom-confirm");
         });
 
@@ -760,7 +764,7 @@ public class BuildingBlockRouteTests
         using var app = BuildIdentity(services => services.AddCookieAuthEndpoints(), app =>
         {
             var identity = app.MapGroup("/identity");
-            identity.MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie);
+            identity.MapPasswordEndpoints<TestAppUser>();
             identity.MapCookieAuthEndpoints<TestAppUser>();
         }, logs);
 

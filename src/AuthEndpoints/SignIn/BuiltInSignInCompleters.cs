@@ -38,7 +38,7 @@ internal sealed class CookieSignInCompleter<TUser> : ISignInCompleter<TUser>
             return await CompleteExternalAsync(httpContext, user, context, cancellationToken);
         }
 
-        // LoginCookie: persistent only when useSessionCookies=false. useCookies is ignored.
+        // Persistent only when useSessionCookies=false. useCookies is ignored.
         var isPersistent = context.UseSessionCookies == false;
         _signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
         if (context.RememberTwoFactorClient)
