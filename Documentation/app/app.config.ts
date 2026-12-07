@@ -42,6 +42,12 @@ export default defineAppConfig({
     }]
   },
   footer: {
+    nav: [
+      { label: 'Quick start', to: '/getting-started/quick-start/' },
+      { label: 'Guides', to: '/guides/' },
+      { label: 'Reference', to: '/modules/endpoints/' },
+      { label: 'Changelog', to: '/changelog/' }
+    ],
     credits: `AuthEndpoints • MIT • © ${new Date().getFullYear()}`,
     colorMode: false,
     links: [{

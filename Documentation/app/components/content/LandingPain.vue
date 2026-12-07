@@ -1,4 +1,69 @@
 <script setup lang="ts">
+defineProps<{
+  src: string
+  poster: string
+}>()
+
+const reduceMotion = ref(false)
+const playing = ref(false)
+const video = ref<HTMLVideoElement | null>(null)
+
+let motionQuery: MediaQueryList | undefined
+
+async function syncMotion() {
+  const reduce = motionQuery?.matches === true
+  reduceMotion.value = reduce
+  await nextTick()
+  const player = video.value
+  if (!player) {
+    return
+  }
+
+  if (reduce) {
+    if (playing.value) {
+      return
+    }
+    player.pause()
+    player.load()
+    return
+  }
+
+  playing.value = false
+  player.muted = true
+  void player.play()
+}
+
+function onMotionChange() {
+  void syncMotion()
+}
+
+onMounted(() => {
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motionQuery.addEventListener('change', onMotionChange)
+  void syncMotion()
+})
+
+onBeforeUnmount(() => {
+  motionQuery?.removeEventListener('change', onMotionChange)
+})
+
+async function play() {
+  const player = video.value
+  if (!player) {
+    return
+  }
+
+  player.muted = true
+  try {
+    await player.play()
+    playing.value = true
+    await nextTick()
+    player.focus()
+  } catch {
+    playing.value = false
+  }
+}
+
 const calls = [
   'AddAuthentication()',
   'AddCookie()',
@@ -28,7 +93,7 @@ const asides = [
     id="confused-by-auth"
     class="scroll-mt-24 overflow-hidden dark:bg-zinc-950"
     :ui="{
-      container: 'relative z-10 py-16 sm:py-20 lg:flex lg:py-28',
+      container: 'relative z-10 py-16 sm:py-20 lg:py-24',
       leading: 'mb-4 justify-center sm:hidden',
       title: 'text-balance',
       description: 'mx-auto max-w-3xl text-pretty'
@@ -85,7 +150,44 @@ const asides = [
     </template>
 
     <template #description>
-      Writing code is cheap now. Bugs aren't. Shared code is still the fastest way to get fewer of them, and AuthEndpoints is that shared code for auth.
+      Cookies or tokens, where the JWT lives, which middleware runs first. Every hand-written auth API answers these again, and every answer is a chance for a bug. AuthEndpoints answers them once, in shared code with its own tests.
+    </template>
+    <template #body>
+      <div class="relative mx-auto aspect-video w-full max-w-4xl overflow-hidden rounded-lg bg-elevated ring ring-default">
+        <video
+          ref="video"
+          class="size-full object-contain"
+          :src="src"
+          :poster="poster"
+          width="1920"
+          height="1080"
+          :autoplay="!reduceMotion"
+          muted
+          loop
+          playsinline
+          preload="metadata"
+          :controls="reduceMotion && playing"
+          aria-label="AuthEndpoints intro"
+        />
+
+        <button
+          v-if="reduceMotion && !playing"
+          type="button"
+          class="group absolute inset-0 cursor-pointer rounded-[inherit] border-0 bg-transparent p-0 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          aria-label="Play video: AuthEndpoints intro"
+          @click="play"
+        >
+          <span
+            class="pointer-events-none absolute bottom-1 left-2 flex size-11 items-center justify-center rounded-full bg-primary text-inverted shadow-lg transition-transform group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 sm:bottom-5 sm:left-5 sm:size-14"
+            aria-hidden="true"
+          >
+            <UIcon
+              name="i-lucide-play"
+              class="ms-0.5 size-5 sm:size-7"
+            />
+          </span>
+        </button>
+      </div>
     </template>
   </UPageSection>
 </template>

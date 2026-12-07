@@ -56,11 +56,27 @@ const { header } = useAppConfig()
           v-for="(link, index) of header.links"
           :key="index"
           v-bind="{ color: 'neutral', variant: 'ghost', ...link }"
+          :class="link.label ? 'hidden md:inline-flex' : undefined"
         />
       </template>
     </template>
 
     <template #body>
+      <div
+        v-if="header?.links"
+        class="mb-4 flex flex-col gap-1 border-b border-default pb-4 md:hidden"
+      >
+        <template
+          v-for="(link, index) of header.links"
+          :key="index"
+        >
+          <UButton
+            v-if="link.label"
+            v-bind="{ color: 'neutral', variant: 'ghost', ...link }"
+            class="justify-start"
+          />
+        </template>
+      </div>
       <UContentNavigation
         highlight
         :navigation="navigation"
