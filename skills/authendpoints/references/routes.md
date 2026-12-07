@@ -35,7 +35,7 @@ Paths below use `/auth`, as in `MapAuthEndpoints<AppUser>("/auth", AuthEndpoints
 
 A JWT session uses the same register, recovery, confirm-email, and management routes. It maps `POST /auth/create`, `POST /auth/refresh`, `GET /auth/verify`, and `POST /auth/logout` in place of `POST /auth/login`. Cookie refresh also maps `GET /auth/csrfToken`. Body refresh omits that route. `POST /auth/create` and `POST /auth/refresh` use `AuthEndpoints.Login`.
 
-When `Passkeys.ServerDomain` is set, the same prefix also maps the passkey routes in [passkeys.md](passkeys.md) and `POST /auth/confirmIdentity/passkeyOptions`. `POST /auth/confirmIdentity/emailCode/send` stays unmapped. Email-code send stays unregistered.
+With `.AddPasskeys()`, the same prefix also maps the passkey routes in [passkeys.md](passkeys.md) and `POST /auth/confirmIdentity/passkeyOptions`. With `.AddEmailCode()`, it maps the email-code routes and `POST /auth/confirmIdentity/emailCode/send`. Without it, that send route stays unmapped.
 
 `AccountAbuse` is 10 requests per minute per IP. `ConfirmIdentity` is 20 requests per minute per IP. A rejected request is `429`.
 
