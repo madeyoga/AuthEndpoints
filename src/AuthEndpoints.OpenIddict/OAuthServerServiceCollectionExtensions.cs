@@ -489,8 +489,4 @@ public static class OAuthServerServiceCollectionExtensions
     }
 
     private static Uri Relative(string path) => new(path.TrimStart('/'), UriKind.Relative);
-
-    /// <summary>Use <see cref="OAuthServerConstants.AccessTokenScheme"/>.</summary>
-    [Obsolete("Use OAuthServerConstants.AccessTokenScheme.")]
-    public const string ValidationScheme = OAuthServerConstants.AccessTokenScheme;
 }
