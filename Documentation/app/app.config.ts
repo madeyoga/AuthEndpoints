@@ -25,10 +25,10 @@ export default defineAppConfig({
     search: true,
     colorMode: true,
     links: [{
-      'label': 'Upgrade to 4.0',
+      'label': 'Upgrade to 5.0',
       'icon': 'i-lucide-arrow-up-right',
-      'to': '/getting-started/upgrading-to-4/',
-      'aria-label': 'Upgrade to 4.0'
+      'to': '/upgrade/to-5/',
+      'aria-label': 'Upgrade to 5.0'
     }, {
       'label': 'Changelog',
       'icon': 'i-lucide-scroll-text',

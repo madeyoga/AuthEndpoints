@@ -29,4 +29,4 @@ app.UseAntiforgery();
 
 `MapPasswordEndpoints()` with no arguments finishes `POST /login` through the cookie completer unless `SignInCompletionOptions.Default` names one. A session or completer name passed to the map overrides that default. `MapCookieAuthEndpoints` uses the `Cookie` completer and `MapBearerAuthEndpoints` the `IdentityBearer` completer. Every password login runs the same check: [Password login](https://authendpoints.harten.id/concepts/security-model#password-login).
 
-Copy-paste hosts: [Build a custom auth stack](https://authendpoints.harten.id/composables). Pairs and routes: [Composition table](https://authendpoints.harten.id/modules/composition). Completers: [Security model](https://authendpoints.harten.id/concepts/security-model).
+Copy-paste hosts: [Composition](https://authendpoints.harten.id/modules/composition). Pairs and routes: [Composition table](https://authendpoints.harten.id/modules/composition). Completers: [Security model](https://authendpoints.harten.id/concepts/security-model).

@@ -11,7 +11,7 @@ The package follows the core's major version from this release on, so it goes fr
 ### Breaking changes
 
 - **AuthEndpoints 5.0 is required**, `[5.0.0-preview.1, 6.0.0)`.
-- **EF Core storage is a separate package.** OpenIddict's EF Core stores, the EF Core OAuth stores, and `UseAuthEndpointsOpenIddict<TUser>()` moved to the new `AuthEndpoints.OpenIddict.EntityFrameworkCore` package, released under the same version. `AddOAuthServer<TUser, TContext>(…)` becomes `AddOAuthServer<TUser>(…).AddEntityFrameworkStores<TContext>()`, and the same for `AddAuthEndpointsOpenIddict`. The server reaches storage through store interfaces such as `IOAuthRequestStore<TKey>` and `IOAuthDeveloperAppStore<TKey>` (#410). See [Upgrade to 5.0](/getting-started/upgrading-to-5#authendpointsopeniddict-storage-is-a-separate-package).
+- **EF Core storage is a separate package.** OpenIddict's EF Core stores, the EF Core OAuth stores, and `UseAuthEndpointsOpenIddict<TUser>()` moved to the new `AuthEndpoints.OpenIddict.EntityFrameworkCore` package, released under the same version. `AddOAuthServer<TUser, TContext>(…)` becomes `AddOAuthServer<TUser>(…).AddEntityFrameworkStores<TContext>()`, and the same for `AddAuthEndpointsOpenIddict`. The server reaches storage through store interfaces such as `IOAuthRequestStore<TKey>` and `IOAuthDeveloperAppStore<TKey>` (#410). See [Upgrade to 5.0](/upgrade/to-5#authendpointsopeniddict-storage-is-a-separate-package).
 
 ### Native AOT
 
