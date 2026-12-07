@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.Identity;
+using AuthEndpoints.Internal;
 using AuthEndpoints.Jwt;
 using AuthEndpoints.Sessions;
 using Microsoft.AspNetCore.Identity;

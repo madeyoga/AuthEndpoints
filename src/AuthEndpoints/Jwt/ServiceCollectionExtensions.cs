@@ -15,13 +15,13 @@ internal sealed class JwtEndpointsModule;
 
 public static class ServiceCollectionExtensions
 {
-    private static SimpleJwtBuilder AddSimpleJwtCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services, SimpleJwtOptions options)
+    private static IServiceCollection AddSimpleJwtCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services, SimpleJwtOptions options)
         where TUser : class
     {
         services.AddModule<JwtEndpointsModule>();
         SignInCompleterRegistry.AddJwtCompleter(services);
 
-        var identityUserType = TypeHelper.FindGenericBaseType(typeof(TUser), typeof(IdentityUser<>))
+        _ = TypeHelper.FindGenericBaseType(typeof(TUser), typeof(IdentityUser<>))
             ?? throw TypeHelper.NotIdentityUser(typeof(TUser));
 
         services.AddSingleton(Options.Create(options));
@@ -43,26 +43,29 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
 
-        services.TryAddScoped<IAuthenticator<TUser>, DefaultAuthenticator<TUser>>();
         services.TryAddScoped<IAccessTokenGenerator, AccessTokenGenerator>();
         services.TryAddScoped<IRefreshTokenService, RefreshTokenService>();
         services.TryAddScoped<RefreshTokenCookieWriter>();
-        services.TryAddScoped<IdentityErrorDescriber>();
         services.TryAddScoped<JwtSecurityTokenHandler>();
 
         services.AddIdentityEndpointRateLimiting();
         services.AddAccountSecurityNotifier();
 
-        return new SimpleJwtBuilder(identityUserType, typeof(TUser), services, options);
+        return services;
     }
 
-    public static SimpleJwtBuilder AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services)
+    /// <summary>Adds the JWT session with default options. The signing key must still be set: prefer the overload with a callback.</summary>
+    public static IServiceCollection AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services)
         where TUser : class
     {
         return services.AddJwtEndpoints<TUser>(o => { }, o => { });
     }
 
-    public static SimpleJwtBuilder AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(
+    /// <summary>
+    /// Adds the JWT session: <c>POST /create</c>, refresh, verify and logout, JWT bearer validation, and the refresh-token service.
+    /// To change how access tokens are made, register your own <see cref="IAccessTokenGenerator"/> after this call.
+    /// </summary>
+    public static IServiceCollection AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(
         this IServiceCollection services,
         Action<SimpleJwtOptions> setup,
         Action<JwtBearerOptions>? jwtSetup = null)

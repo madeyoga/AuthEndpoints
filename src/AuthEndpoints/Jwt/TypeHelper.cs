@@ -1,8 +1,14 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 
+// Compiled into AuthEndpoints and, as a linked file, into the add-on packages that need the user's key type.
+// Each copy is internal: the add-ons accept any 5.x core, so they must not depend on its internals.
+#if AUTHENDPOINTS_ADDON
+namespace AuthEndpoints.Internal;
+#else
 namespace AuthEndpoints.Jwt;
+#endif
 
-public static class TypeHelper
+internal static class TypeHelper
 {
     public static Type? FindGenericBaseType(Type currentType, Type genericBaseType)
     {
@@ -31,6 +37,6 @@ public static class TypeHelper
     }
 
     // One message for every place that rejects a user type, so it always names the type and the fix.
-    internal static InvalidOperationException NotIdentityUser(Type userType) =>
+    public static InvalidOperationException NotIdentityUser(Type userType) =>
         new($"{userType.Name} must derive from IdentityUser<TKey> to use AuthEndpoints.");
 }

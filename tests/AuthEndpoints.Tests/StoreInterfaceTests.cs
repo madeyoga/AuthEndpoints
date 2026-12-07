@@ -225,7 +225,7 @@ public class StoreInterfaceTests
     }
 
     [Fact]
-    public void MapJwt_WithoutRefreshTokenStore_NamesIt_ButACustomServiceNeedsNone()
+    public void MapJwt_WithoutRefreshTokenStore_NamesIt()
     {
         using var missing = Host(builder =>
         {
@@ -234,13 +234,6 @@ public class StoreInterfaceTests
         });
         var error = Assert.Throws<InvalidOperationException>(() => missing.MapJwtSessionEndpoints<TestAppUser>());
         Assert.Contains("needs an IRefreshTokenStore", error.Message, StringComparison.Ordinal);
-
-        using var custom = Host(builder =>
-        {
-            builder.Services.AddAuthEndpointsIdentity<TestAppUser>().AddEntityFrameworkStores<TestDbContext>();
-            builder.Services.AddJwtEndpoints<TestAppUser>(Jwt).AddRefreshTokenService<NoStoreRefreshTokens>();
-        });
-        custom.MapJwtSessionEndpoints<TestAppUser>();
     }
 
     [Fact]
@@ -320,24 +313,6 @@ public class StoreInterfaceTests
 
     public sealed class IdentityOnlyDbContext(DbContextOptions<IdentityOnlyDbContext> options)
         : Microsoft.AspNetCore.Identity.EntityFrameworkCore.IdentityDbContext<TestAppUser>(options);
-
-    private sealed class NoStoreRefreshTokens : IRefreshTokenService
-    {
-        public Task<RefreshToken?> GetRefreshTokenAsync(string rawToken, CancellationToken cancellationToken = default)
-            => Task.FromResult<RefreshToken?>(null);
-
-        public Task RevokeAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task RevokeFamilyAsync(string familyId, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task<RefreshToken> CreateAsync(string userId, string securityStamp, string? familyId = null, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<RefreshToken?> RotateAsync(RefreshToken refreshToken, string securityStamp, CancellationToken cancellationToken = default)
-            => Task.FromResult<RefreshToken?>(null);
-
-        public bool IsValid(RefreshToken refreshToken) => false;
-    }
 
     private sealed class LosingRotationStore : IRefreshTokenStore
     {

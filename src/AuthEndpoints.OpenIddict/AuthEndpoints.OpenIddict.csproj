@@ -44,4 +44,12 @@
 
   <Import Project="..\AuthEndpoints.DependencyRange.targets" />
 
+  <!-- Internal copy of the core's TypeHelper; see the comment in that file. -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);AUTHENDPOINTS_ADDON</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\AuthEndpoints\Jwt\TypeHelper.cs" Link="Internal\TypeHelper.cs" />
+  </ItemGroup>
+
 </Project>

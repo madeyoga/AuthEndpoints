@@ -5,7 +5,7 @@ namespace AuthEndpoints.Jwt;
 /// <summary>
 /// Writes and deletes the HTTP-only refresh token cookie for JWT sessions.
 /// </summary>
-public class RefreshTokenCookieWriter
+internal sealed class RefreshTokenCookieWriter
 {
     /// <summary>
     /// Default name of the refresh token cookie (<c>"AuthEndpoints.Jwt.RefreshToken"</c>).

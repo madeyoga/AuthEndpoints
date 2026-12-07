@@ -10,7 +10,7 @@ namespace AuthEndpoints.Jwt;
 /// every revoke with <see cref="CancellationToken.None"/>, so a client that aborts its request cannot skip them.
 /// A custom implementation should do the same.
 /// </remarks>
-public interface IRefreshTokenService
+internal interface IRefreshTokenService
 {
     /// <summary>Looks up a token by the raw refresh value (hashed for storage lookup).</summary>
     Task<RefreshToken?> GetRefreshTokenAsync(string rawToken, CancellationToken cancellationToken = default);
