@@ -32,29 +32,9 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
         var services = httpContext.RequestServices;
         var userManager = services.GetRequiredService<UserManager<TUser>>();
         var signInManager = services.GetRequiredService<SignInManager<TUser>>();
-        // A null password can arrive despite `required`. Treat it like an unknown account, before any lookup.
-        if (string.IsNullOrEmpty(login.Password))
-        {
-            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, login.Password);
-            return InvalidCredentials();
-        }
-
-        var user = await userManager.FindByNameAsync(login.Email);
+        var user = await CheckPasswordAsync(userManager, signInManager, login.Email, login.Password);
         if (user is null)
         {
-            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, login.Password);
-            return InvalidCredentials();
-        }
-
-        var password = await signInManager.CheckPasswordSignInAsync(user, login.Password, lockoutOnFailure: true);
-        if (!password.Succeeded)
-        {
-            if (password.IsLockedOut || password.IsNotAllowed)
-            {
-                // These results return before the hasher runs. Pay the same cost as a wrong password.
-                PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, login.Password);
-            }
-
             return InvalidCredentials();
         }
 
@@ -71,7 +51,7 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
             requiresTwoFactorExtension: false);
     }
 
-    public static async Task<IResult> HandleCreate(SimpleJwtLoginRequest request, HttpContext httpContext)
+    public static async Task<IResult> HandleCreate(PasswordLoginRequest request, HttpContext httpContext)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
 
@@ -81,26 +61,65 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
         }
 
         var services = httpContext.RequestServices;
-        var authenticator = services.GetRequiredService<IAuthenticator<TUser>>();
-        var authenticationResult = await authenticator.AuthenticateAsync(request.Email, request.Password);
-        if (authenticationResult.User is null)
+        var userManager = services.GetRequiredService<UserManager<TUser>>();
+        var signInManager = services.GetRequiredService<SignInManager<TUser>>();
+        var user = await CheckPasswordAsync(userManager, signInManager, request.Email, request.Password);
+        if (user is null)
         {
             return InvalidCredentials();
         }
 
-        var userManager = services.GetRequiredService<UserManager<TUser>>();
-        var signInManager = services.GetRequiredService<SignInManager<TUser>>();
         return await FinishAsync(
             httpContext,
             signInManager,
             userManager,
-            authenticationResult.User,
+            user,
             request.TwoFactorCode,
             request.TwoFactorRecoveryCode,
             useCookies: null,
             useSessionCookies: null,
             SignInCompleters.Jwt,
             requiresTwoFactorExtension: true);
+    }
+
+    /// <summary>
+    /// The password check every session shares. The account is found by user name, which AuthEndpoints sets to the
+    /// email. An unknown account, a null password, a lockout and a not-allowed account each run one password-hash
+    /// verify, so they take about as long as a wrong password. Returns null for every failure.
+    /// </summary>
+    private static async Task<TUser?> CheckPasswordAsync(
+        UserManager<TUser> userManager,
+        SignInManager<TUser> signInManager,
+        string userName,
+        string? password)
+    {
+        // A null password can arrive despite `required`. Treat it like an unknown account, before any lookup.
+        if (string.IsNullOrEmpty(password))
+        {
+            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, password);
+            return null;
+        }
+
+        var user = await userManager.FindByNameAsync(userName);
+        if (user is null)
+        {
+            PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, password);
+            return null;
+        }
+
+        var result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+        if (!result.Succeeded)
+        {
+            if (result.IsLockedOut || result.IsNotAllowed)
+            {
+                // These results return before the hasher runs. Pay the same cost as a wrong password.
+                PasswordHashTiming<TUser>.VerifyUnknownUser(userManager.PasswordHasher, password);
+            }
+
+            return null;
+        }
+
+        return user;
     }
 
     private static async Task<IResult> FinishAsync(

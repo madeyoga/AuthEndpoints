@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using AuthEndpoints.Internal;
 using AuthEndpoints.Jwt;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;

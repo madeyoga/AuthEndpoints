@@ -84,7 +84,6 @@ public static class AuthEndpointsJson
 [JsonSerializable(typeof(PasskeyCredentialResponse))]
 [JsonSerializable(typeof(PasskeyListResponse))]
 // Simple JWT
-[JsonSerializable(typeof(SimpleJwtLoginRequest))]
 [JsonSerializable(typeof(SimpleJwtRefreshTokenRequest))]
 [JsonSerializable(typeof(SimpleJwtTokenResponse))]
 [JsonSerializable(typeof(SimpleJwtAccessTokenResponse))]

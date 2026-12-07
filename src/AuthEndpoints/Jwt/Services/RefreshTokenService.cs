@@ -8,7 +8,7 @@ namespace AuthEndpoints.Jwt;
 /// Manages hashed refresh tokens with family-based reuse detection and an absolute family lifetime,
 /// over an <see cref="IRefreshTokenStore"/>.
 /// </summary>
-public class RefreshTokenService : IRefreshTokenService
+internal sealed class RefreshTokenService : IRefreshTokenService
 {
     private readonly IRefreshTokenStore _store;
     private readonly TimeProvider _time;
