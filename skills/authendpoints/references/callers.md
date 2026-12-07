@@ -27,4 +27,4 @@ builder.Services.AddAuthentication().AddAnyCallerScheme(options =>
 });
 ```
 
-Scheme name: `AuthEndpointsConstants.AnyCallerScheme` (`AuthEndpoints.AnyCaller`). `OAuthServerConstants.AccessTokenScheme` is the OpenIddict validation scheme. `OAuthServerServiceCollectionExtensions.ValidationScheme` has the same value and is obsolete. An `Authorization` credential starting with `ApiKeyPrefix` goes to `ApiKeyScheme`, any other `Authorization` header to `BearerScheme`, and no header to `CookieScheme`. An invalid token with a valid cookie is `401`. The scheme is opt-in and does not change the default scheme. Set `ApiKeyScheme` and `ApiKeyPrefix` together or not at all.
+Scheme name: `AuthEndpointsConstants.AnyCallerScheme` (`AuthEndpoints.AnyCaller`). `OAuthServerConstants.AccessTokenScheme` is the OpenIddict validation scheme. An `Authorization` credential starting with `ApiKeyPrefix` goes to `ApiKeyScheme`, any other `Authorization` header to `BearerScheme`, and no header to `CookieScheme`. An invalid token with a valid cookie is `401`. The scheme is opt-in and does not change the default scheme. Set `ApiKeyScheme` and `ApiKeyPrefix` together or not at all.
