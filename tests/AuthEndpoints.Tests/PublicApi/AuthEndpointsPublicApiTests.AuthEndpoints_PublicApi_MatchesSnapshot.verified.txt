@@ -595,8 +595,6 @@ namespace AuthEndpoints.Identity
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.AuthEndpointsSession session, string? confirmEmailEndpointName = null)
             where TUser :  class, new () { }
-        public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.Identity.PasswordLoginMode login, string? confirmEmailEndpointName = null)
-            where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string completer, string? confirmEmailEndpointName = null)
             where TUser :  class, new () { }
     }
@@ -614,18 +612,10 @@ namespace AuthEndpoints.Identity
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignInEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.AuthEndpointsSession session)
             where TUser :  class, new () { }
-        public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignInEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, AuthEndpoints.Identity.PasswordLoginMode login)
-            where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignInEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string completer)
             where TUser :  class, new () { }
         public static Microsoft.AspNetCore.Builder.IEndpointConventionBuilder MapPasswordSignUpEndpoints<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints, string? confirmEmailEndpointName = null)
             where TUser :  class, new () { }
-    }
-    public enum PasswordLoginMode
-    {
-        Cookie = 0,
-        IdentityBearer = 1,
-        None = 2,
     }
     public sealed class PasswordLoginRequest
     {

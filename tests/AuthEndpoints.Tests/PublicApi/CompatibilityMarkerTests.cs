@@ -42,7 +42,7 @@ public class CompatibilityMarkerTests
     }
 
     [Fact]
-    public void Composites_AndPasswordLoginMode_StayCurrent()
+    public void Composites_StayCurrent()
     {
         var assembly = typeof(AuthEndpointsOptions).Assembly;
         foreach (var name in CompositeNames)
@@ -55,7 +55,6 @@ public class CompatibilityMarkerTests
             Assert.All(members, member => Assert.Null(member.GetCustomAttribute<ObsoleteAttribute>()));
         }
 
-        Assert.Null(typeof(PasswordLoginMode).GetCustomAttribute<ObsoleteAttribute>());
         Assert.Null(typeof(PasskeySignInKind).GetCustomAttribute<ObsoleteAttribute>());
         Assert.Empty(ObsoleteMembers(typeof(GitHubExternalAuthProvider).Assembly));
     }

@@ -43,7 +43,7 @@ Preconditions:
 
 ## Gotchas
 
-- This path is `LoginCookie` on `/identity/login`. `useCookies=true` does nothing here. Persistent vs session is only `useSessionCookies=false` vs omitted/true.
+- This path is the `Cookie` completer on `/identity/login`. `useCookies=true` does nothing here. Persistent vs session is only `useSessionCookies=false` vs omitted/true.
 - Register does not sign the user in. Always login after register before calling `/manage/info`.
 - Duplicate email register is 200 by design and emails the existing owner (`registration-attempt` in `/test/mailbox`). Use a new email when you need a distinct user.
 - Login is rate-limited (token bucket). Bursting logins from one IP yields 429. `traces probe` already spends that budget; run it on its own host, not after a long login drive.

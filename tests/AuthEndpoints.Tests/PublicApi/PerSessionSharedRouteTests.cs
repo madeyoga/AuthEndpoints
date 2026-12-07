@@ -114,14 +114,14 @@ public class PerSessionSharedRouteTests
     {
         var composite = RouteSurface.Capture(
             Identity,
-            app => app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>(PasswordLoginMode.Cookie));
+            app => app.MapGroup("/identity").MapPasswordEndpoints<TestAppUser>());
         var pieces = RouteSurface.Capture(
             Identity,
             app =>
             {
                 var group = app.MapGroup("/identity");
                 group.MapPasswordSignUpEndpoints<TestAppUser>();
-                group.MapPasswordSignInEndpoints<TestAppUser>(PasswordLoginMode.Cookie);
+                group.MapPasswordSignInEndpoints<TestAppUser>();
                 group.MapPasswordRecoveryEndpoints<TestAppUser>();
             });
 
@@ -326,15 +326,6 @@ public class PerSessionSharedRouteTests
         {
             Assert.True(PasswordSignInMap.IsMapped(jwt.Services));
         }
-    }
-
-    [Fact]
-    public void MapPasswordSignInEndpoints_None_Throws()
-    {
-        using var app = RouteSurface.Build(Identity, _ => { });
-        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            app.MapPasswordSignInEndpoints<TestAppUser>(PasswordLoginMode.None));
-        Assert.Contains("POST /login", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

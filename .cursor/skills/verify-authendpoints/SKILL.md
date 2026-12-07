@@ -51,7 +51,7 @@ Default `AE_HOST_MODE=compose`:
 
 | Prefix | Mapped surface |
 | --- | --- |
-| `/identity` | Identity management + **cookie** login (`LoginCookie`) + logout + `/csrfToken` |
+| `/identity` | Identity management + **cookie** login (`Cookie` completer) + logout + `/csrfToken` |
 | `/identity/bearer` | Second management map + **Identity bearer** login (`Login`) |
 | `/auth` | Simple JWT (`/create`, `/refresh`, `/verify`, `/logout`, `/csrfToken`) |
 | `/account` | Passkey routes |
@@ -79,7 +79,7 @@ The compose host calls the composite maps. Those composites call the smaller map
 
 | Composite this host calls | Blocks |
 | --- | --- |
-| `MapIdentityManagementApi` | `MapPasswordEndpoints` (`PasswordLoginMode.None`: register, confirm-email, forgot, reset), `MapConfirmEmailEndpoints` (no-op when that endpoint name is already mapped), `MapAccountManagementEndpoints` |
+| `MapIdentityManagementApi` | `MapPasswordSignUpEndpoints` and `MapPasswordRecoveryEndpoints` (register, confirm-email, forgot, reset), `MapConfirmEmailEndpoints` (no-op when that endpoint name is already mapped), `MapAccountManagementEndpoints` |
 | `MapCookieAuthEndpoints` | cookie `POST /login` + `MapCookieSessionEndpoints` (logout, `csrfToken`) |
 | `MapBearerAuthEndpoints` | bearer `POST /login` + `MapBearerSessionEndpoints` (refresh, logout) |
 | `MapJwtAuthEndpoints` | `MapJwtPasswordEndpoints` (`POST /create`) + `MapJwtSessionEndpoints` (refresh, verify, logout, `csrfToken`) |

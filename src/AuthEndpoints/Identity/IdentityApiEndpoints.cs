@@ -94,79 +94,6 @@ internal static class IdentityApiEndpoints<TUser>
         return TypedResults.Ok();
     }
 
-    public static async Task<Results<Ok<AccessTokenResponse>, EmptyHttpResult, ProblemHttpResult>> Login
-        ([FromBody] PasswordLoginRequest login, [FromQuery] bool? useCookies, [FromQuery] bool? useSessionCookies, [FromServices] IServiceProvider sp)
-    {
-        var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
-
-        var useCookieScheme = (useCookies == true) || (useSessionCookies == true);
-        var isPersistent = (useCookies == true) && (useSessionCookies != true);
-        signInManager.AuthenticationScheme = useCookieScheme ? IdentityConstants.ApplicationScheme : IdentityConstants.BearerScheme;
-
-        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
-        if (string.IsNullOrEmpty(login.Email) || string.IsNullOrEmpty(login.Password))
-        {
-            return CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult.Failed);
-        }
-
-        var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
-
-        if (result.RequiresTwoFactor)
-        {
-            if (!string.IsNullOrEmpty(login.TwoFactorCode))
-            {
-                result = await signInManager.TwoFactorAuthenticatorSignInAsync(login.TwoFactorCode, isPersistent, rememberClient: isPersistent);
-            }
-            else if (!string.IsNullOrEmpty(login.TwoFactorRecoveryCode))
-            {
-                result = await signInManager.TwoFactorRecoveryCodeSignInAsync(login.TwoFactorRecoveryCode);
-            }
-        }
-
-        if (!result.Succeeded)
-        {
-            return CreateLoginFailureResult(result);
-        }
-
-        return TypedResults.Empty;
-    }
-
-    public static async Task<Results<Ok<AccessTokenResponse>, EmptyHttpResult, ProblemHttpResult>> LoginCookie
-        ([FromBody] PasswordLoginRequest login, [FromQuery] bool? useSessionCookies, [FromServices] IServiceProvider sp)
-    {
-        var signInManager = sp.GetRequiredService<SignInManager<TUser>>();
-
-        var isPersistent = useSessionCookies == false;
-        signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
-
-        // JSON null passes `required`. Refuse it before the lookup, the same for every account.
-        if (string.IsNullOrEmpty(login.Email) || string.IsNullOrEmpty(login.Password))
-        {
-            return CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult.Failed);
-        }
-
-        var result = await signInManager.PasswordSignInAsync(login.Email, login.Password, isPersistent, lockoutOnFailure: true);
-
-        if (result.RequiresTwoFactor)
-        {
-            if (!string.IsNullOrEmpty(login.TwoFactorCode))
-            {
-                result = await signInManager.TwoFactorAuthenticatorSignInAsync(login.TwoFactorCode, isPersistent, rememberClient: isPersistent);
-            }
-            else if (!string.IsNullOrEmpty(login.TwoFactorRecoveryCode))
-            {
-                result = await signInManager.TwoFactorRecoveryCodeSignInAsync(login.TwoFactorRecoveryCode);
-            }
-        }
-
-        if (!result.Succeeded)
-        {
-            return CreateLoginFailureResult(result);
-        }
-
-        return TypedResults.Empty;
-    }
-
     public static async Task<Results<Ok<AccessTokenResponse>, UnauthorizedHttpResult, SignInHttpResult, ChallengeHttpResult>> Refresh
         ([FromBody] BearerRefreshRequest refreshRequest, [FromServices] IServiceProvider sp)
     {
@@ -794,22 +721,6 @@ internal static class IdentityApiEndpoints<TUser>
             ?? throw new NotSupportedException($"Could not find endpoint named '{confirmEmailEndpointName}'.");
 
         await emailSender.SendConfirmationLinkAsync(user, email, HtmlEncoder.Default.Encode(confirmEmailUrl));
-    }
-
-    private static ProblemHttpResult CreateLoginFailureResult(Microsoft.AspNetCore.Identity.SignInResult result)
-    {
-        if (result.RequiresTwoFactor)
-        {
-            return TypedResults.Problem(
-                title: "RequiresTwoFactor",
-                detail: "Two-factor authentication is required.",
-                statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        return TypedResults.Problem(
-            title: "Unauthorized",
-            detail: "Invalid credentials.",
-            statusCode: StatusCodes.Status401Unauthorized);
     }
 
     private static ValidationProblem CreateValidationProblem(string errorCode, string errorDescription) =>

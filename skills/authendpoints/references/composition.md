@@ -27,6 +27,6 @@ app.UseAntiforgery();
 
 `MapSignInEndpoints` maps passkey request options and login when `AddPasskeySignInEndpoints` or `AddPasskeyEndpoints` was called. It maps passkey register only when `AddPasskeySignUpEndpoints` or `AddPasskeyEndpoints` was called. `MapPasskeySignInEndpoints` still maps `POST /passkeys/register` when only sign-in was registered.
 
-`MapPasswordEndpoints()` with no arguments finishes `POST /login` through the cookie completer unless `SignInCompletionOptions.Default` names one. An explicit `PasswordLoginMode` uses `PasswordSignInAsync` and overrides that default. `MapCookieAuthEndpoints` and `MapBearerAuthEndpoints` stay on those 3.4.1 handlers.
+`MapPasswordEndpoints()` with no arguments finishes `POST /login` through the cookie completer unless `SignInCompletionOptions.Default` names one. A session or completer name passed to the map overrides that default. `MapCookieAuthEndpoints` uses the `Cookie` completer and `MapBearerAuthEndpoints` the `IdentityBearer` completer. Every password login runs the same check: [Password login](https://authendpoints.harten.id/concepts/security-model#password-login).
 
 Copy-paste hosts: [Build a custom auth stack](https://authendpoints.harten.id/composables). Pairs and routes: [Composition table](https://authendpoints.harten.id/modules/composition). Completers: [Security model](https://authendpoints.harten.id/concepts/security-model).
