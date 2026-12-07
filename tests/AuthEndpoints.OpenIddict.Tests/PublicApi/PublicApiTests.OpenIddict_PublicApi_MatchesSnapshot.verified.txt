@@ -647,8 +647,6 @@
     }
     public static class OAuthServerServiceCollectionExtensions
     {
-        [System.Obsolete("Use OAuthServerConstants.AccessTokenScheme.")]
-        public const string ValidationScheme = "OpenIddict.Validation.AspNetCore";
         public static AuthEndpoints.OpenIddict.OAuthServerBuilder AddAuthEndpointsOpenIddict<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.OpenIddict.OAuthServerOptions>? configure = null)
             where TUser :  class { }
         public static AuthEndpoints.OpenIddict.OAuthServerBuilder AddAuthEndpointsOpenIddict<TUser, TKey>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AuthEndpoints.OpenIddict.OAuthServerOptions>? configure = null)

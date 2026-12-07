@@ -51,8 +51,7 @@ public static class ExternalAuthEndpointRouteBuilderExtensions
 
     /// <summary>
     /// Maps login and callback routes for a single provider.
-    /// The callback uses the cookie completer unless <see cref="SignInCompletionOptions.Default"/> names one,
-    /// or the host registered a legacy completer.
+    /// The callback uses the cookie completer unless <see cref="SignInCompletionOptions.Default"/> names one.
     /// </summary>
     public static IEndpointConventionBuilder MapExternalAuthProvider<TUser>(
         this IEndpointRouteBuilder endpoints,
