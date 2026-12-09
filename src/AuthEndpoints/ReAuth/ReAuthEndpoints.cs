@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.Identity;
+using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -75,6 +76,8 @@ internal static class ReAuthEndpoints<TUser>
         var tokenService = context.RequestServices.GetRequiredService<ReAuthTokenService>();
         var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
         var reAuthOptions = context.RequestServices.GetRequiredService<IOptions<AuthEndpointsReAuthOptions>>().Value;
+        // The 200 carries reauthToken; every answer reveals step-up state.
+        NoStoreResponse.Apply(context);
         var user = await userManager.GetUserAsync(context.User);
         if (user is null)
         {
@@ -200,7 +203,9 @@ internal static class ReAuthEndpoints<TUser>
             ExpiresUtc = now.Add(reAuthOptions.Lifetime)
         };
 
-        var claims = await CreateProofClaimsAsync(context, userManager, user, now);
+        var claims = await CreateProofClaimsAsync(context, userManager, user, now, ProofMethods(
+            presented,
+            AuthenticationMethodReferences.UserVerificationRequired(context.RequestServices.GetService<IOptions<IdentityPasskeyOptions>>())));
 
         if (await ShouldIssueReAuthCookieAsync(context))
         {
@@ -321,11 +326,43 @@ internal static class ReAuthEndpoints<TUser>
         return !await BearerRequest.IsHeaderBearerOnlyAsync(context);
     }
 
+    /// <summary>
+    /// RFC 8176 <c>amr</c> for the proof itself: what this step-up checked, not how the session signed in.
+    /// A passkey is <c>pop</c>, plus <c>mfa</c> when Identity requires user verification (the .NET default, and required
+    /// by StrongestAvailable). The password+emailCode fallback is <c>pwd</c> and <c>otp</c> without <c>mfa</c>: the code goes
+    /// to the inbox an account recovery also trusts.
+    /// </summary>
+    private static string[] ProofMethods(ReAuthProofKinds presented, bool userVerificationRequired)
+    {
+        var methods = new List<string>(3);
+        if (presented.HasFlag(ReAuthProofKinds.Password))
+        {
+            methods.Add(AuthenticationMethodReferences.Password);
+        }
+
+        if ((presented & (ReAuthProofKinds.TwoFactorCode | ReAuthProofKinds.TwoFactorRecoveryCode | ReAuthProofKinds.EmailCode)) != 0)
+        {
+            methods.Add(AuthenticationMethodReferences.OneTimePassword);
+        }
+
+        if (presented.HasFlag(ReAuthProofKinds.Passkey))
+        {
+            methods.Add(AuthenticationMethodReferences.ProofOfPossession);
+            if (userVerificationRequired)
+            {
+                methods.Add(AuthenticationMethodReferences.MultiFactor);
+            }
+        }
+
+        return methods.ToArray();
+    }
+
     private static async Task<Claim[]> CreateProofClaimsAsync(
         HttpContext context,
         UserManager<TUser> userManager,
         TUser user,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string[] proofMethods)
     {
         var stampClaimType = userManager.Options.ClaimsIdentity.SecurityStampClaimType;
         var claims = new List<Claim>
@@ -336,15 +373,19 @@ internal static class ReAuthEndpoints<TUser>
 
         foreach (var claim in context.User.Claims)
         {
+            // The session's amr says how the user signed in. The proof carries its own amr below.
             if (string.Equals(claim.Type, stampClaimType, StringComparison.Ordinal)
                 || string.Equals(claim.Type, "Reauth", StringComparison.Ordinal)
-                || string.Equals(claim.Type, "ReauthTime", StringComparison.Ordinal))
+                || string.Equals(claim.Type, "ReauthTime", StringComparison.Ordinal)
+                || string.Equals(claim.Type, AuthenticationMethodReferences.ClaimType, StringComparison.Ordinal))
             {
                 continue;
             }
 
             claims.Add(claim);
         }
+
+        claims.AddRange(proofMethods.Select(method => new Claim(AuthenticationMethodReferences.ClaimType, method)));
 
         if (userManager.SupportsUserSecurityStamp)
         {

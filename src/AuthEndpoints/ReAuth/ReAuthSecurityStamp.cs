@@ -8,8 +8,13 @@ internal interface IReAuthSecurityStamp
 {
     bool SupportsUserSecurityStamp { get; }
 
-    Task<string?> GetCurrentStampAsync(ClaimsPrincipal signedInUser);
+    /// <summary>The signed-in user's current stamp and lockout, read with one user lookup. Null when the user is gone.</summary>
+    Task<ReAuthUserState?> GetStateAsync(ClaimsPrincipal signedInUser);
 }
+
+/// <param name="Stamp">The current security stamp, or null when the store has none.</param>
+/// <param name="LockedOut">The account is locked out now. Lockout does not rotate the stamp, so a proof issued before it is checked here.</param>
+internal sealed record ReAuthUserState(string? Stamp, bool LockedOut);
 
 internal sealed class ReAuthSecurityStamp<TUser> : IReAuthSecurityStamp
     where TUser : class
@@ -23,15 +28,17 @@ internal sealed class ReAuthSecurityStamp<TUser> : IReAuthSecurityStamp
 
     public bool SupportsUserSecurityStamp => _users.SupportsUserSecurityStamp;
 
-    public async Task<string?> GetCurrentStampAsync(ClaimsPrincipal signedInUser)
+    public async Task<ReAuthUserState?> GetStateAsync(ClaimsPrincipal signedInUser)
     {
         var user = await _users.GetUserAsync(signedInUser);
-        if (user is null || !_users.SupportsUserSecurityStamp)
+        if (user is null)
         {
             return null;
         }
 
-        return await _users.GetSecurityStampAsync(user);
+        return new ReAuthUserState(
+            _users.SupportsUserSecurityStamp ? await _users.GetSecurityStampAsync(user) : null,
+            _users.SupportsUserLockout && await _users.IsLockedOutAsync(user));
     }
 }
 

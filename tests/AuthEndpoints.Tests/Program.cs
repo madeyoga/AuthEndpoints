@@ -353,6 +353,10 @@ static void MapTestOnlyEndpoints(WebApplication app)
         .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = testAuthSchemes })
         .RequireAntiforgery(allowBearer: false);
 
+    // The RFC 8176 amr values on the caller's sign-in (cookie or Identity bearer).
+    app.MapGet("/test/amr", (ClaimsPrincipal user) => Results.Ok(user.FindAll("amr").Select(claim => claim.Value).ToArray()))
+        .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = testAuthSchemes });
+
     var strictGroup = app.MapGroup("/test/csrf-strict-group")
         .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = testAuthSchemes })
         .RequireAntiforgery(allowBearer: false);
