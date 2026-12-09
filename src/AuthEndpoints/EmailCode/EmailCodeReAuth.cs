@@ -1,4 +1,5 @@
 using AuthEndpoints.Identity;
+using AuthEndpoints.ReAuth;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
@@ -17,13 +18,20 @@ internal enum EmailCodeReAuthVerifyStatus
 
 internal static class EmailCodeReAuthGate
 {
-    public static async Task<bool> IsAvailableAsync<TUser>(
+    /// <summary>
+    /// Whether a step-up code can be sent to this account at all: email-code send is registered, step-up codes are on
+    /// (<c>EmailCode.ReAuth.Enabled</c>), and the account has a confirmed, valid email. Which accounts may use the code,
+    /// alone or with a password, is decided by <see cref="ReAuth.ReAuthStepUpRules"/>.
+    /// </summary>
+    public static async Task<bool> HasUsableEmailAsync<TUser>(
+        IServiceProvider services,
         UserManager<TUser> userManager,
-        TUser user,
-        EmailCodeOptions options)
+        TUser user)
         where TUser : class
     {
-        if (options.ReAuth is not { Enabled: true })
+        if (!AuthEndpointsFeatures.For(services).EmailCode.CanConfirmIdentity
+            || services.GetService<IOptions<EmailCodeOptions>>()?.Value is not { ReAuth.Enabled: true }
+            || !userManager.SupportsUserEmail)
         {
             return false;
         }
@@ -34,27 +42,7 @@ internal static class EmailCodeReAuthGate
         }
 
         var email = await userManager.GetEmailAsync(user);
-        if (string.IsNullOrWhiteSpace(email) || !EmailCodeAddress.IsValid(email))
-        {
-            return false;
-        }
-
-        if (userManager.SupportsUserPassword && await userManager.HasPasswordAsync(user))
-        {
-            return false;
-        }
-
-        if (userManager.SupportsUserTwoFactor && await userManager.GetTwoFactorEnabledAsync(user))
-        {
-            return false;
-        }
-
-        if (userManager.SupportsUserPasskey && (await userManager.GetPasskeysAsync(user)).Count > 0)
-        {
-            return false;
-        }
-
-        return true;
+        return !string.IsNullOrWhiteSpace(email) && EmailCodeAddress.IsValid(email);
     }
 }
 
@@ -79,7 +67,8 @@ internal static class EmailCodeReAuthEndpoints<TUser>
 
         var options = services.GetRequiredService<IOptions<EmailCodeOptions>>().Value;
         var store = services.GetService<EmailCodeService>();
-        if (store is null || !await EmailCodeReAuthGate.IsAvailableAsync(userManager, user, options))
+        var rules = services.GetRequiredService<ReAuthStepUpRules>();
+        if (store is null || !rules.AcceptsEmailCode(await ReAuthFactors.ReadAsync(services, userManager, user, countRecoveryCodes: false)))
         {
             return Unavailable();
         }
@@ -142,6 +131,10 @@ internal static class EmailCodeReAuthEndpoints<TUser>
         return TypedResults.Ok(response);
     }
 
+    /// <summary>
+    /// Checks and consumes a step-up code. The caller has already asked <see cref="ReAuthStepUpRules"/> whether this
+    /// account may use an email code in this request.
+    /// </summary>
     public static async Task<EmailCodeReAuthVerifyStatus> Verify(
         HttpContext context,
         UserManager<TUser> userManager,
@@ -153,10 +146,9 @@ internal static class EmailCodeReAuthEndpoints<TUser>
         var options = services.GetService<IOptions<EmailCodeOptions>>()?.Value;
         var store = services.GetService<EmailCodeService>();
         // Sign-in shares the store. Send owns the step-up proof.
-        if (!AuthEndpointsFeatures.For(services).EmailCode.CanConfirmIdentity
-            || options is null
+        if (options is null
             || store is null
-            || !await EmailCodeReAuthGate.IsAvailableAsync(userManager, user, options))
+            || !await EmailCodeReAuthGate.HasUsableEmailAsync(services, userManager, user))
         {
             return EmailCodeReAuthVerifyStatus.Unavailable;
         }

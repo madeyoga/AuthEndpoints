@@ -307,7 +307,7 @@ internal static class TestHelpers
     }
 
     public static async Task EnsureAuthenticatorKeyAsync(
-        TestWebApplicationFactory factory,
+        WebApplicationFactory<Program> factory,
         TestAppUser user)
     {
         using var scope = factory.Services.CreateScope();
@@ -322,7 +322,7 @@ internal static class TestHelpers
     }
 
     public static async Task<string> GetAuthenticatorKeyAsync(
-        TestWebApplicationFactory factory,
+        WebApplicationFactory<Program> factory,
         TestAppUser user)
     {
         using var scope = factory.Services.CreateScope();
@@ -342,7 +342,7 @@ internal static class TestHelpers
     }
 
     public static async Task<string> GenerateAuthenticatorCodeAsync(
-        TestWebApplicationFactory factory,
+        WebApplicationFactory<Program> factory,
         TestAppUser user)
     {
         var key = await GetAuthenticatorKeyAsync(factory, user);
@@ -350,7 +350,7 @@ internal static class TestHelpers
     }
 
     public static async Task<string[]> GenerateRecoveryCodesAsync(
-        TestWebApplicationFactory factory,
+        WebApplicationFactory<Program> factory,
         TestAppUser user,
         int count = 10)
     {
