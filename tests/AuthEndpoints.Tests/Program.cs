@@ -391,7 +391,7 @@ static void MapTestOnlyEndpoints(WebApplication app)
         SoftwareWebAuthnAuthenticator authenticator) =>
     {
         var origin = ResolveOrigin(body.Origin, context);
-        var credentialJson = authenticator.CreateAssertion(body.OptionsJson, origin, body.CredentialId);
+        var credentialJson = authenticator.CreateAssertion(body.OptionsJson, origin, body.CredentialId, body.UserVerified ?? true);
         return Results.Ok(new { credentialJson });
     });
 }
@@ -401,7 +401,7 @@ static string ResolveOrigin(string? origin, HttpContext context) =>
         ? $"{context.Request.Scheme}://{context.Request.Host}"
         : origin;
 
-internal sealed record TestWebAuthnRequest(string OptionsJson, string? Origin, string? CredentialId);
+internal sealed record TestWebAuthnRequest(string OptionsJson, string? Origin, string? CredentialId, bool? UserVerified = null);
 
 internal sealed record TestExternalCookie(string Provider, string Key, string? Email, bool Verified);
 

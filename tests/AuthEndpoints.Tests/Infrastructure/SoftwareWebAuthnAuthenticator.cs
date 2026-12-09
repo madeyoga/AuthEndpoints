@@ -12,7 +12,7 @@ internal sealed class SoftwareWebAuthnAuthenticator
     private readonly object _gate = new();
     private readonly Dictionary<string, StoredCredential> _credentials = new(StringComparer.Ordinal);
 
-    public string CreateAttestation(string optionsJson, string origin)
+    public string CreateAttestation(string optionsJson, string origin, bool userVerified = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(optionsJson);
         ArgumentException.ThrowIfNullOrEmpty(origin);
@@ -29,7 +29,7 @@ internal sealed class SoftwareWebAuthnAuthenticator
         var authenticatorData = BuildAuthenticatorData(
             rpId,
             userPresent: true,
-            userVerified: true,
+            userVerified: userVerified,
             attestedCredentialData: BuildAttestedCredentialData(credentialId, coseKey),
             signCount: 1);
 
@@ -61,7 +61,11 @@ internal sealed class SoftwareWebAuthnAuthenticator
         return credentialJson;
     }
 
-    public string CreateAssertion(string optionsJson, string origin, string? credentialId = null)
+    /// <summary>
+    /// Signs an assertion for <paramref name="optionsJson"/>. <paramref name="userVerified"/> sets the UV flag,
+    /// as a security key without a PIN would leave it clear.
+    /// </summary>
+    public string CreateAssertion(string optionsJson, string origin, string? credentialId = null, bool userVerified = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(optionsJson);
         ArgumentException.ThrowIfNullOrEmpty(origin);
@@ -96,7 +100,7 @@ internal sealed class SoftwareWebAuthnAuthenticator
         var authenticatorData = BuildAuthenticatorData(
             rpId,
             userPresent: true,
-            userVerified: true,
+            userVerified: userVerified,
             attestedCredentialData: null,
             signCount: stored.SignCount);
 

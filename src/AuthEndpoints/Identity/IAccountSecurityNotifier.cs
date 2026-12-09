@@ -42,4 +42,10 @@ public enum AccountSecurityEventKind
     /// The attempted password is not included.
     /// </summary>
     RegistrationAttempted = 3,
+
+    /// <summary>
+    /// A recovery code replaced the account's authenticator and its recovery codes
+    /// (<c>POST /manage/2fa/recovery/complete</c>). Neither the key nor the codes are included.
+    /// </summary>
+    AuthenticatorRecovered = 4,
 }

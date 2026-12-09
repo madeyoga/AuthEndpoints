@@ -87,14 +87,14 @@ internal static class TestHelpers
         return doc.RootElement.GetProperty("CsrfToken").GetString()!;
     }
 
-    public static async Task LoginCookieAsync(HttpClient client, string email, string password)
+    public static async Task LoginCookieAsync(HttpClient client, string email, string password, string? twoFactorCode = null)
     {
         HttpResponseMessage? response = null;
         for (var attempt = 0; attempt < 6; attempt++)
         {
             response = await client.PostAsJsonAsync(
                 "/identity/login",
-                new { email, password });
+                twoFactorCode is null ? new { email, password } : (object)new { email, password, twoFactorCode });
             if (response.StatusCode != HttpStatusCode.TooManyRequests)
             {
                 break;
