@@ -372,6 +372,16 @@ internal static class PasskeyEndpoints<TUser>
     {
         var userManager = httpContext.RequestServices.GetRequiredService<UserManager<TUser>>();
         var signInManager = httpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
+        if (PasskeyTwoFactorSignIn.ValidateBody(request) is { } invalidBody)
+        {
+            return invalidBody;
+        }
+
+        if (!string.IsNullOrEmpty(request.TwoFactorTicket))
+        {
+            return await PasskeyTwoFactorSignIn.CompleteAsync<TUser>(httpContext, request, cancellationToken);
+        }
+
         if (string.IsNullOrEmpty(request.CredentialJson))
         {
             return TypedResults.Problem(
@@ -407,8 +417,22 @@ internal static class PasskeyEndpoints<TUser>
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        return await PasskeySignInGate.CompleteIfAllowedAsync(
-            signInManager,
+        if (!await PasskeySignInGate.CanCompleteAsync(signInManager, assertionResult.User))
+        {
+            return PasskeySignInGate.Denied(PasskeySignInKind.Login, credentialId: null);
+        }
+
+        if (await PasskeyTwoFactorSignIn.ChallengeIfRequiredAsync(
+                httpContext,
+                signInManager,
+                assertionResult.User,
+                useCookies,
+                useSessionCookies) is { } twoFactorChallenge)
+        {
+            return twoFactorChallenge;
+        }
+
+        return await SignInCompletion.CompletePasskeyAsync(
             httpContext,
             assertionResult.User,
             PasskeySignInKind.Login,

@@ -98,6 +98,8 @@ public static class ServiceCollectionExtensions
 
         services.AddModule<PasskeySignInEndpointsModule>();
         services.TryAddSingleton<IPasskeyUserIdFactory, DefaultPasskeyUserIdFactory>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<PasskeyTwoFactorTickets>();
         services.AddLoginRateLimiting();
         services.AddAccountAbuseRateLimiting();
         AddPasskeyRateLimiting(services);

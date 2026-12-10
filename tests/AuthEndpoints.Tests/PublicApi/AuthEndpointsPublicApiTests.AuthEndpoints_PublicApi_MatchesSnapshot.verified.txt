@@ -41,6 +41,11 @@
         public AuthEndpoints.EmailConfirmationOptions EmailConfirmation { get; set; }
         public bool RequireEmailSenderInProduction { get; set; }
     }
+    public sealed class AuthEndpointsPasskeyOptions
+    {
+        public AuthEndpointsPasskeyOptions() { }
+        public bool SkipTwoFactor { get; set; }
+    }
     public sealed class AuthEndpointsReAuthOptions
     {
         public AuthEndpointsReAuthOptions() { }
@@ -94,6 +99,7 @@
         public bool Management { get; set; }
         public string? ServerDomain { get; set; }
         public bool SignUp { get; set; }
+        public bool SkipTwoFactor { get; set; }
     }
     public sealed class PasswordFeatureOptions
     {
@@ -850,8 +856,11 @@ namespace AuthEndpoints.Passkey
     }
     public record PasskeyLoginRequest : System.IEquatable<AuthEndpoints.Passkey.PasskeyLoginRequest>
     {
-        public PasskeyLoginRequest(string CredentialJson) { }
-        public string CredentialJson { get; init; }
+        public PasskeyLoginRequest(string? CredentialJson) { }
+        public string? CredentialJson { get; init; }
+        public string? TwoFactorCode { get; init; }
+        public string? TwoFactorRecoveryCode { get; init; }
+        public string? TwoFactorTicket { get; init; }
     }
     public record PasskeyRegisterOptionsRequest : System.IEquatable<AuthEndpoints.Passkey.PasskeyRegisterOptionsRequest>
     {

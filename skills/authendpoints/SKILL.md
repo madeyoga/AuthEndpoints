@@ -96,6 +96,8 @@ builder.Services.Configure<AuthEndpointsReAuthOptions>(o =>
 });
 ```
 
+Passkey sign-in skips 2FA by default. `.AddPasskeys(p => p.SkipTwoFactor = false)` (or `Configure<AuthEndpointsPasskeyOptions>`) asks a user with 2FA on for a code through a `twoFactorTicket`. See [references/passkeys.md](references/passkeys.md#two-factor-after-a-passkey).
+
 Full tables: [Configuration options](https://authendpoints.harten.id/modules/configuration).
 
 ## Read the reference for the task
