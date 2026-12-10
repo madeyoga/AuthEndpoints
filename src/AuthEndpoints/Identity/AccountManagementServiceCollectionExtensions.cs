@@ -111,7 +111,7 @@ internal sealed class AccountSecurityNotifierStartup : IHostedService
         }
 
         _logger.LogWarning(
-            "IAccountSecurityNotifier is LoggingAccountSecurityNotifier, which logs account security events (password set or removed, registration attempted) and sends no notice. Register an implementation to deliver them.");
+            "IAccountSecurityNotifier is LoggingAccountSecurityNotifier, which logs account security events and sends no notice. Register an implementation to deliver them.");
         return Task.CompletedTask;
     }
 
