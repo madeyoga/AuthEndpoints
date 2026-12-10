@@ -132,6 +132,18 @@ public class ReAuthHardeningTests : IDisposable
     }
 
     [Theory]
+    [InlineData("required", false, new[] { "pop", "mfa" })]
+    [InlineData("preferred", false, new[] { "pop" })]
+    [InlineData("preferred", true, new[] { "pop", "mfa" })]
+    [InlineData("required", true, new[] { "pop", "mfa" })]
+    public void PasskeyAmr_AddsMfa_AfterATwoFactorCode(string requirement, bool usedTwoFactor, string[] expected)
+    {
+        var context = new SignInCompletionContext { Method = SignInMethod.Passkey, UsedTwoFactor = usedTwoFactor };
+        var options = Options.Create(new IdentityPasskeyOptions { UserVerificationRequirement = requirement });
+        Assert.Equal(expected, AuthenticationMethodReferences.For(context, options).Select(c => c.Value));
+    }
+
+    [Theory]
     [InlineData("required", new[] { "pop", "mfa" })]
     [InlineData("preferred", new[] { "pop" })]
     public async Task PasskeySession_IsPop_AndMfaOnlyWhenUserVerificationIsRequired(string requirement, string[] expected)

@@ -24,7 +24,8 @@ internal static class AuthenticationMethodReferences
     /// own <c>PasswordSignInAsync</c> and <c>TwoFactorSignInAsync</c> do. A passkey is <c>pop</c>, plus <c>mfa</c> only when
     /// Identity requires user verification (the .NET default): Identity then rejects any assertion without a PIN or
     /// biometric check, so the key and that check are two factors. Identity does not report the flag per ceremony, so
-    /// with <c>preferred</c> a passkey is <c>pop</c> alone. Which check it was (PIN, fingerprint) is not known, so
+    /// with <c>preferred</c> a passkey is <c>pop</c> alone, unless the sign-in also took an authenticator or recovery code
+    /// (<see cref="SignInCompletionContext.UsedTwoFactor"/>), which adds <c>mfa</c>. Which check it was (PIN, fingerprint) is not known, so
     /// <c>pin</c> and <c>fpt</c> are never claimed.
     /// </summary>
     public static Claim[] For(SignInCompletionContext context, IOptions<IdentityPasskeyOptions>? passkeyOptions)
@@ -32,7 +33,8 @@ internal static class AuthenticationMethodReferences
         string[] values = context.Method switch
         {
             SignInMethod.Password => [context.UsedTwoFactor ? MultiFactor : Password],
-            SignInMethod.Passkey when UserVerificationRequired(passkeyOptions) => [ProofOfPossession, MultiFactor],
+            SignInMethod.Passkey when context.UsedTwoFactor || UserVerificationRequired(passkeyOptions)
+                => [ProofOfPossession, MultiFactor],
             SignInMethod.Passkey => [ProofOfPossession],
             SignInMethod.EmailCode => [OneTimePassword],
             SignInMethod.External => [Federated],
