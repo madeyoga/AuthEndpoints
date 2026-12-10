@@ -25,7 +25,9 @@ public sealed class SignInCompletionContext
     /// <summary>
     /// Password sign-in presented a valid authenticator or recovery code in this request.
     /// Cookie and Identity bearer completers add an <c>amr</c> claim of <c>mfa</c> when this is set,
-    /// and <c>pwd</c> otherwise (including a remembered two-factor client).
+    /// and <c>pwd</c> otherwise (including a remembered two-factor client). Other methods get their own
+    /// RFC 8176 values: passkey <c>pop</c> (plus <c>mfa</c> when user verification is required), email code
+    /// <c>otp</c>, external <c>fed</c>.
     /// </summary>
     public bool UsedTwoFactor { get; init; }
 

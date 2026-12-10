@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Microsoft.Net.Http.Headers;
 
 namespace AuthEndpoints.Identity;
 
@@ -41,7 +40,7 @@ internal static class AuthenticatorRecoveryEndpoints<TUser>
             return TypedResults.NotFound();
         }
 
-        NoStore(context);
+        NoStoreResponse.Apply(context);
         if (string.IsNullOrWhiteSpace(request.TwoFactorRecoveryCode))
         {
             return IdentityApiEndpoints<TUser>.CreateValidationProblem(
@@ -102,7 +101,7 @@ internal static class AuthenticatorRecoveryEndpoints<TUser>
             return TypedResults.NotFound();
         }
 
-        NoStore(context);
+        NoStoreResponse.Apply(context);
         if (string.IsNullOrWhiteSpace(request.RecoveryGrant) || string.IsNullOrWhiteSpace(request.TwoFactorCode))
         {
             return IdentityApiEndpoints<TUser>.CreateValidationProblem(
@@ -171,12 +170,6 @@ internal static class AuthenticatorRecoveryEndpoints<TUser>
 
     private static string? SessionId(ClaimsPrincipal principal)
         => principal.FindFirst(ActiveSessionRequest.ClaimType)?.Value;
-
-    private static void NoStore(HttpContext context)
-    {
-        context.Response.Headers[HeaderNames.CacheControl] = "no-store";
-        context.Response.Headers[HeaderNames.Pragma] = "no-cache";
-    }
 
     private static async Task CountAttemptAsync(UserManager<TUser> userManager, TUser user, bool valid)
     {

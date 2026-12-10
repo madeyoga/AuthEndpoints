@@ -56,6 +56,7 @@ internal static class EmailCodeReAuthEndpoints<TUser>
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
+        NoStoreResponse.Apply(context);
 
         var services = context.RequestServices;
         var userManager = services.GetRequiredService<UserManager<TUser>>();

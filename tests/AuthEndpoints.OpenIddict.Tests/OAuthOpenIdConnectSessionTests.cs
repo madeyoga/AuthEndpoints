@@ -399,9 +399,11 @@ public sealed class OAuthAuthenticationMethodTests
         using var browser = host.Client();
         await browser.PostAsync($"/test/complete?email=plain-{Guid.NewGuid():N}@example.test&method={SignInMethod.Passkey}", null);
 
+        // The core completer writes amr itself (pop, and mfa while passkeys require user verification).
+        // Without openid this package adds nothing on top.
         var claims = await browser.GetFromJsonAsync<string[][]>("/test/cookie-claims");
         Assert.NotEmpty(claims!);
-        Assert.DoesNotContain(claims!, claim => claim[0] == "amr");
+        Assert.Equal(["pop", "mfa"], claims!.Where(claim => claim[0] == "amr").Select(claim => claim[1]));
     }
 }
 
