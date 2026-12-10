@@ -8,6 +8,21 @@ const { footer } = useAppConfig()
       {{ footer.credits }}
     </template>
 
+    <nav
+      v-if="footer?.nav"
+      aria-label="Footer"
+      class="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm"
+    >
+      <NuxtLink
+        v-for="link in footer.nav"
+        :key="link.to"
+        :to="link.to"
+        class="text-muted hover:text-highlighted"
+      >
+        {{ link.label }}
+      </NuxtLink>
+    </nav>
+
     <template #right>
       <UColorModeButton v-if="footer?.colorMode" />
 

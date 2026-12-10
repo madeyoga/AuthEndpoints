@@ -52,6 +52,31 @@ internal static class SignInCompletion
         CancellationToken cancellationToken)
         where TUser : class
     {
+        return CompletePasskeyAsync(
+            httpContext,
+            user,
+            kind,
+            credentialId,
+            useCookies,
+            useSessionCookies,
+            usedTwoFactor: false,
+            rememberTwoFactorClient: false,
+            cancellationToken);
+    }
+
+    /// <summary>Passkey sign-in, after a two-factor step when <paramref name="usedTwoFactor"/> is set.</summary>
+    public static Task<IResult> CompletePasskeyAsync<TUser>(
+        HttpContext httpContext,
+        TUser user,
+        PasskeySignInKind kind,
+        byte[]? credentialId,
+        bool? useCookies,
+        bool? useSessionCookies,
+        bool usedTwoFactor,
+        bool rememberTwoFactorClient,
+        CancellationToken cancellationToken)
+        where TUser : class
+    {
         return CompleteAsync(
             httpContext,
             user,
@@ -63,6 +88,8 @@ internal static class SignInCompletion
                 IsNewUser = kind == PasskeySignInKind.Register,
                 PasskeyKind = kind,
                 PasskeyCredentialId = credentialId,
+                UsedTwoFactor = usedTwoFactor,
+                RememberTwoFactorClient = rememberTwoFactorClient,
             },
             SignInCompleters.IdentityBearer,
             cancellationToken);
@@ -90,6 +117,12 @@ internal static class SignInCompletion
             },
             SignInCompleters.Cookie,
             cancellationToken);
+    }
+
+    /// <summary>The completer name a passkey sign-in on this route finishes with.</summary>
+    public static string PasskeyCompleterName(HttpContext httpContext)
+    {
+        return ResolveName(httpContext, ExplicitName(httpContext)) ?? SignInCompleters.IdentityBearer;
     }
 
     private static Task<IResult> CompleteAsync<TUser>(

@@ -133,7 +133,7 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
         string completerName,
         bool requiresTwoFactorExtension)
     {
-        var cookieScheme = UsesApplicationCookie(completerName, useCookies, useSessionCookies);
+        var cookieScheme = TwoFactorSignInRules.UsesApplicationCookie(completerName, useCookies, useSessionCookies);
         var usedTwoFactor = false;
         var rememberClient = false;
         if (await signInManager.IsTwoFactorEnabledAsync(user))
@@ -155,7 +155,7 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
 
                     await ResetAccessFailedAsync(userManager, user);
                     usedTwoFactor = true;
-                    rememberClient = cookieScheme && IsPersistent(completerName, useCookies, useSessionCookies);
+                    rememberClient = cookieScheme && TwoFactorSignInRules.IsPersistent(completerName, useCookies, useSessionCookies);
                 }
                 else if (!string.IsNullOrEmpty(twoFactorRecoveryCode))
                 {
@@ -173,7 +173,7 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
                 }
                 else
                 {
-                    return RequiresTwoFactor(requiresTwoFactorExtension);
+                    return TwoFactorSignInRules.RequiresTwoFactor(requiresTwoFactorExtension);
                 }
             }
         }
@@ -207,51 +207,6 @@ internal static class PasswordCompleterSignIn<[DynamicallyAccessedMembers(Dynami
         {
             await userManager.ResetAccessFailedCountAsync(user);
         }
-    }
-
-    private static bool UsesApplicationCookie(string completerName, bool? useCookies, bool? useSessionCookies)
-    {
-        if (string.Equals(completerName, SignInCompleters.Cookie, StringComparison.Ordinal))
-        {
-            return true;
-        }
-
-        if (string.Equals(completerName, SignInCompleters.IdentityBearer, StringComparison.Ordinal))
-        {
-            return useCookies == true || useSessionCookies == true;
-        }
-
-        return false;
-    }
-
-    private static bool IsPersistent(string completerName, bool? useCookies, bool? useSessionCookies)
-    {
-        if (string.Equals(completerName, SignInCompleters.Cookie, StringComparison.Ordinal))
-        {
-            return useSessionCookies == false;
-        }
-
-        return useCookies == true && useSessionCookies != true;
-    }
-
-    private static IResult RequiresTwoFactor(bool includeExtension)
-    {
-        if (!includeExtension)
-        {
-            return TypedResults.Problem(
-                title: "RequiresTwoFactor",
-                detail: "Two-factor authentication is required.",
-                statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        return TypedResults.Problem(
-            title: "RequiresTwoFactor",
-            detail: "Two-factor authentication is required.",
-            statusCode: StatusCodes.Status401Unauthorized,
-            extensions: new Dictionary<string, object?>
-            {
-                ["requiresTwoFactor"] = true,
-            });
     }
 
     private static IResult InvalidCredentials()

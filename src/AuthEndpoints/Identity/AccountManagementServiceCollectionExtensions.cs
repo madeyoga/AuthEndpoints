@@ -31,6 +31,7 @@ public static class AccountManagementServiceCollectionExtensions
         services.AddConfirmIdentityRateLimiting();
         services.AddAuthEndpointsAuthorizationAndAntiforgery();
         services.AddAccountSecurityNotifier();
+        services.TryAddSingleton<AuthenticatorRecoveryGrants>();
         WrapAuthorizationResultHandler(services);
         return services;
     }

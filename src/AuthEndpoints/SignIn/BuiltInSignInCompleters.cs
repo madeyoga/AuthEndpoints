@@ -60,15 +60,10 @@ internal sealed class CookieSignInCompleter<TUser> : ISignInCompleter<TUser>
     }
 
     private Task SignInAsync(TUser user, SignInCompletionContext context, bool isPersistent)
-    {
-        if (context.Method == SignInMethod.Password)
-        {
-            var amr = context.UsedTwoFactor ? "mfa" : "pwd";
-            return _signInManager.SignInWithClaimsAsync(user, isPersistent, [new Claim("amr", amr)]);
-        }
-
-        return _signInManager.SignInAsync(user, isPersistent);
-    }
+        => _signInManager.SignInWithClaimsAsync(
+            user,
+            isPersistent,
+            AuthenticationMethodReferences.For(context, _signInManager.Context.RequestServices.GetService<IOptions<IdentityPasskeyOptions>>()));
 
     private async Task<IResult> CompleteExternalAsync(
         HttpContext httpContext,
@@ -77,10 +72,11 @@ internal sealed class CookieSignInCompleter<TUser> : ISignInCompleter<TUser>
         CancellationToken cancellationToken)
     {
         var options = httpContext.RequestServices.GetService<IOptions<ExternalAuthOptions>>()?.Value;
+        var amr = AuthenticationMethodReferences.For(context, passkeyOptions: null);
         if (options is null)
         {
             _signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
-            await _signInManager.SignInAsync(user, isPersistent: context.UseSessionCookies == false);
+            await _signInManager.SignInWithClaimsAsync(user, isPersistent: context.UseSessionCookies == false, amr);
         }
         else
         {
@@ -89,7 +85,7 @@ internal sealed class CookieSignInCompleter<TUser> : ISignInCompleter<TUser>
                 _signInManager.AuthenticationScheme = options.SignInScheme;
             }
 
-            await _signInManager.SignInAsync(user, isPersistent: options.IsPersistent);
+            await _signInManager.SignInWithClaimsAsync(user, isPersistent: options.IsPersistent, amr);
         }
 
         await httpContext.SignOutAsync(IdentityConstants.ExternalScheme);
@@ -165,15 +161,10 @@ internal sealed class IdentityBearerSignInCompleter<TUser> : ISignInCompleter<TU
     }
 
     private Task SignInAsync(TUser user, SignInCompletionContext context, bool isPersistent)
-    {
-        if (context.Method == SignInMethod.Password)
-        {
-            var amr = context.UsedTwoFactor ? "mfa" : "pwd";
-            return _signInManager.SignInWithClaimsAsync(user, isPersistent, [new Claim("amr", amr)]);
-        }
-
-        return _signInManager.SignInAsync(user, isPersistent);
-    }
+        => _signInManager.SignInWithClaimsAsync(
+            user,
+            isPersistent,
+            AuthenticationMethodReferences.For(context, _signInManager.Context.RequestServices.GetService<IOptions<IdentityPasskeyOptions>>()));
 }
 
 internal sealed class JwtSignInCompleter<TUser> : ISignInCompleter<TUser>
