@@ -4,6 +4,7 @@ using AuthEndpoints.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using AuthEndpoints.Passkey;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -633,7 +634,7 @@ internal static class EmailCodeEndpoints<TUser>
             return true;
         }
 
-        return userManager.SupportsUserPasskey && (await userManager.GetPasskeysAsync(user)).Count > 0;
+        return await PasskeyStoreSupport.CountAsync(userManager, user) > 0;
     }
 
     private static async Task<bool> ResetCredentialsAsync(UserManager<TUser> userManager, TUser user)
@@ -659,15 +660,12 @@ internal static class EmailCodeEndpoints<TUser>
             }
         }
 
-        if (userManager.SupportsUserPasskey)
+        foreach (var passkey in await PasskeyStoreSupport.GetPasskeysAsync(userManager, user))
         {
-            foreach (var passkey in await userManager.GetPasskeysAsync(user))
+            var result = await userManager.RemovePasskeyAsync(user, passkey.CredentialId);
+            if (!result.Succeeded)
             {
-                var result = await userManager.RemovePasskeyAsync(user, passkey.CredentialId);
-                if (!result.Succeeded)
-                {
-                    return false;
-                }
+                return false;
             }
         }
 
