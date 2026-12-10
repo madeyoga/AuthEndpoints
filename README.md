@@ -16,7 +16,7 @@ AuthEndpoints is an authentication library for ASP.NET Core Identity that gives 
 
 - Cookie sessions for browser apps, and JWT bearer sessions with refresh for token clients
 - Two-factor authentication, passkeys (WebAuthn), and email-code sign-in
-- Account lifecycle: register, confirm email, reset password, manage account, and step-up ReAuth
+- Account lifecycle: register, confirm email, reset password, manage account, and step-up ReAuth that can ask for the strongest factor the account has
 - Hardening: rate limits, antiforgery, lockout-aware login, and refresh-token reuse detection
 - GitHub and Google sign-in. See [External OAuth](https://authendpoints.harten.id/modules/external-oauth/)
 
