@@ -723,12 +723,12 @@ internal static class IdentityApiEndpoints<TUser>
         await emailSender.SendConfirmationLinkAsync(user, email, HtmlEncoder.Default.Encode(confirmEmailUrl));
     }
 
-    private static ValidationProblem CreateValidationProblem(string errorCode, string errorDescription) =>
+    internal static ValidationProblem CreateValidationProblem(string errorCode, string errorDescription) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> {
             { errorCode, [errorDescription] }
         });
 
-    private static ValidationProblem CreateValidationProblem(IdentityResult result)
+    internal static ValidationProblem CreateValidationProblem(IdentityResult result)
     {
         Debug.Assert(!result.Succeeded);
         var errorDictionary = new Dictionary<string, string[]>(1);

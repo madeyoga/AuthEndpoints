@@ -65,6 +65,9 @@ public static class AuthEndpointsJson
 [JsonSerializable(typeof(TwoFactorSettingsRequest))]
 [JsonSerializable(typeof(TwoFactorSettingsResponse))]
 [JsonSerializable(typeof(TwoFactorStatusResponse))]
+[JsonSerializable(typeof(AuthenticatorRecoveryRequest))]
+[JsonSerializable(typeof(AuthenticatorRecoveryResponse))]
+[JsonSerializable(typeof(AuthenticatorRecoveryCompleteRequest))]
 [JsonSerializable(typeof(CsrfTokenResponse))]
 // ReAuth
 [JsonSerializable(typeof(ConfirmIdentityRequest))]

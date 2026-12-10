@@ -111,6 +111,44 @@ public sealed class TwoFactorSettingsResponse
     public required bool IsMachineRemembered { get; init; }
 }
 
+/// <summary>
+/// Body of <c>POST /manage/2fa/recovery</c>. Redeems one recovery code to start replacing a lost authenticator.
+/// </summary>
+public sealed class AuthenticatorRecoveryRequest
+{
+    /// <summary>One unused recovery code. It is spent even if the replacement is never finished.</summary>
+    public string? TwoFactorRecoveryCode { get; init; }
+}
+
+/// <summary>Response of <c>POST /manage/2fa/recovery</c>.</summary>
+public sealed class AuthenticatorRecoveryResponse
+{
+    /// <summary>
+    /// Opaque grant for <c>POST /manage/2fa/recovery/complete</c>. It only replaces the authenticator, only for this
+    /// user and session, and expires after <see cref="ExpiresInSeconds"/>. It is not a ReAuth proof.
+    /// </summary>
+    public required string RecoveryGrant { get; init; }
+
+    /// <summary>The new authenticator key to enroll. The current authenticator keeps working until the grant completes.</summary>
+    public required string SharedKey { get; init; }
+
+    /// <summary>Seconds until <see cref="RecoveryGrant"/> expires.</summary>
+    public required int ExpiresInSeconds { get; init; }
+
+    /// <summary>Recovery codes left after this one was spent.</summary>
+    public required int RecoveryCodesLeft { get; init; }
+}
+
+/// <summary>Body of <c>POST /manage/2fa/recovery/complete</c>.</summary>
+public sealed class AuthenticatorRecoveryCompleteRequest
+{
+    /// <summary>The grant from <c>POST /manage/2fa/recovery</c>.</summary>
+    public string? RecoveryGrant { get; init; }
+
+    /// <summary>A code from the new authenticator, which proves it was enrolled.</summary>
+    public string? TwoFactorCode { get; init; }
+}
+
 /// <summary>Response of <c>GET /manage/2fa</c>.</summary>
 public sealed class TwoFactorStatusResponse
 {

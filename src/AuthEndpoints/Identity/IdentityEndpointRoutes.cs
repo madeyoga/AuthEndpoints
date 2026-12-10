@@ -199,6 +199,33 @@ internal static class IdentityEndpointRoutes
             .RequireAntiforgery()
             .RequireReauth()
             .Track(endpoints, mapMethod);
+        accountGroup.MapPost("/2fa/recovery", (
+            ClaimsPrincipal claimsPrincipal,
+            [FromBody] AuthenticatorRecoveryRequest request,
+            HttpContext context) => AuthenticatorRecoveryEndpoints<TUser>.Start(claimsPrincipal, request, context))
+            .WithSummary("Spend a recovery code to start replacing a lost authenticator.")
+            .WithDescription("""
+                Takes one recovery code and returns a short recoveryGrant plus a new sharedKey to enroll.
+                The current authenticator keeps working until POST /manage/2fa/recovery/complete succeeds.
+                The grant only replaces the authenticator, for this user and session, and is not a ReAuth proof.
+                A wrong code counts toward lockout. Needs no ReAuth proof.
+                """)
+            .RequireAntiforgery()
+            .RequireRateLimiting(AuthEndpointsConstants.ConfirmIdentityPolicy)
+            .Track(endpoints, mapMethod);
+        accountGroup.MapPost("/2fa/recovery/complete", (
+            ClaimsPrincipal claimsPrincipal,
+            [FromBody] AuthenticatorRecoveryCompleteRequest request,
+            HttpContext context) => AuthenticatorRecoveryEndpoints<TUser>.Complete(claimsPrincipal, request, context))
+            .WithSummary("Finish replacing the authenticator with a code from the new one.")
+            .WithDescription("""
+                Takes the recoveryGrant and a twoFactorCode from the new authenticator.
+                Stores the new key, returns new recovery codes, and rotates the security stamp, which ends the grant
+                and the account's other sessions. The caller stays signed in.
+                """)
+            .RequireAntiforgery()
+            .RequireRateLimiting(AuthEndpointsConstants.ConfirmIdentityPolicy)
+            .Track(endpoints, mapMethod);
         accountGroup.MapGet("/info", IdentityApiEndpoints<TUser>.ManageInfoGet)
             .Track(endpoints, mapMethod);
         accountGroup.MapPost("/info", (
