@@ -9,6 +9,20 @@ updates:
     schedule:
       interval: "weekly"
     rebase-strategy: auto
+    # The test projects reference src/ projects, and Dependabot follows ProjectReference into them.
+    # Skip version updates for the packages only src/ uses (see CONTRIBUTING.md, "Dependency versions").
+    # update-types limits this to version updates: security updates for these packages still open PRs.
+    ignore:
+      - dependency-name: "AspNet.Security.OAuth.GitHub"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "Microsoft.AspNetCore.Authentication.Google"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "Microsoft.AspNetCore.Authentication.JwtBearer"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "Microsoft.AspNetCore.Identity.EntityFrameworkCore"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "OpenIddict.*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
     groups:
       nuget-minor-and-patch:
         patterns:
