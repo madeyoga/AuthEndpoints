@@ -3,7 +3,7 @@ name: authendpoints
 description: "Wire AuthEndpoints in an ASP.NET Core host. AddAuthEndpoints returns a builder (AddPassword, AddPasskeys, AddEmailCode, AddJwt, AddIdentityBearer), and MapAuthEndpoints maps what was added under one prefix for one session. Covers JWT, Identity bearer, passkeys, CSRF, ReAuth, email code, GitHub or Google, active sessions, and composing building blocks. Use when the project references the AuthEndpoints package, the user asks for Identity auth API endpoints, or the task is login, register, session, or token flows for a first-party web or mobile client. Read this skill instead of decompiling the assembly or web-searching the API."
 license: MIT
 metadata:
-  version: "5.0.0"
+  version: "5.1.0"
 ---
 
 # Wire AuthEndpoints
@@ -20,8 +20,8 @@ Current packages:
 
 | Package | Version | Role |
 | --- | --- | --- |
-| `AuthEndpoints` | 5.0.0 | Endpoints, the `AddAuthEndpoints` builder, and external OAuth types in namespace `AuthEndpoints.External.OAuth` |
-| `AuthEndpoints.EntityFrameworkCore` | 5.0.0 | EF Core stores: `AddEntityFrameworkStores<TContext>()`, `UseEmailCodes`, `UseRefreshToken`, `UseActiveSessions`. Same version as `AuthEndpoints` |
+| `AuthEndpoints` | 5.1.0 | Endpoints, the `AddAuthEndpoints` builder, and external OAuth types in namespace `AuthEndpoints.External.OAuth` |
+| `AuthEndpoints.EntityFrameworkCore` | 5.1.0 | EF Core stores: `AddEntityFrameworkStores<TContext>()`, `UseEmailCodes`, `UseRefreshToken`, `UseActiveSessions`. Same version as `AuthEndpoints` |
 | `AuthEndpoints.OAuth.GitHub` | 5.0.0 | Registers the GitHub handler. The host maps the routes. |
 | `AuthEndpoints.OAuth.Google` | 5.0.0 | Registers the Google handler. The host maps the routes. |
 
