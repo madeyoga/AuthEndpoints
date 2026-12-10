@@ -19,6 +19,7 @@ internal static class PasskeyTwoFactorSignIn
     public const string CredentialAndTicketDetail = "Send credentialJson or twoFactorTicket, not both.";
     public const string TicketWithoutCodeDetail = "A twoFactorTicket must be sent with twoFactorCode or twoFactorRecoveryCode.";
     public const string CodeWithoutTicketDetail = "twoFactorCode and twoFactorRecoveryCode are sent with twoFactorTicket.";
+    public const string BothCodesDetail = "Send twoFactorCode or twoFactorRecoveryCode, not both.";
 
     public static bool SkipTwoFactor(HttpContext httpContext)
     {
@@ -50,9 +51,16 @@ internal static class PasskeyTwoFactorSignIn
             return null;
         }
 
+        // Without a security stamp a ticket could not be voided early (password reset, 2FA off, passkey removed),
+        // so a store without one cannot finish passkey sign-in for a user with 2FA on.
         var userManager = signInManager.UserManager;
-        var stamp = userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
-        var ticket = Tickets(httpContext).Create(
+        if (!userManager.SupportsUserSecurityStamp)
+        {
+            return InvalidCredentials();
+        }
+
+        var stamp = await userManager.GetSecurityStampAsync(user);
+        var ticket = Tickets(httpContext).Create<TUser>(
             await userManager.GetUserIdAsync(user),
             stamp,
             useCookies,
@@ -78,8 +86,8 @@ internal static class PasskeyTwoFactorSignIn
         var userManager = services.GetRequiredService<UserManager<TUser>>();
         var signInManager = services.GetRequiredService<SignInManager<TUser>>();
 
-        var ticket = Tickets(httpContext).Read(request.TwoFactorTicket);
-        if (ticket is null)
+        var ticket = Tickets(httpContext).Read<TUser>(request.TwoFactorTicket);
+        if (ticket is null || !userManager.SupportsUserSecurityStamp)
         {
             return InvalidCredentials();
         }
@@ -90,7 +98,7 @@ internal static class PasskeyTwoFactorSignIn
             return InvalidCredentials();
         }
 
-        var stamp = userManager.SupportsUserSecurityStamp ? await userManager.GetSecurityStampAsync(user) : null;
+        var stamp = await userManager.GetSecurityStampAsync(user);
         if (!PasskeyTwoFactorTickets.StampMatches(ticket, stamp))
         {
             return InvalidCredentials();
@@ -158,7 +166,9 @@ internal static class PasskeyTwoFactorSignIn
     {
         var hasCredential = !string.IsNullOrEmpty(request.CredentialJson);
         var hasTicket = !string.IsNullOrEmpty(request.TwoFactorTicket);
-        var hasCode = !string.IsNullOrEmpty(request.TwoFactorCode) || !string.IsNullOrEmpty(request.TwoFactorRecoveryCode);
+        var hasAuthenticatorCode = !string.IsNullOrEmpty(request.TwoFactorCode);
+        var hasRecoveryCode = !string.IsNullOrEmpty(request.TwoFactorRecoveryCode);
+        var hasCode = hasAuthenticatorCode || hasRecoveryCode;
 
         if (hasCredential && hasTicket)
         {
@@ -173,6 +183,11 @@ internal static class PasskeyTwoFactorSignIn
         if (!hasTicket && hasCode)
         {
             return InvalidRequest(CodeWithoutTicketDetail);
+        }
+
+        if (hasAuthenticatorCode && hasRecoveryCode)
+        {
+            return InvalidRequest(BothCodesDetail);
         }
 
         return null;

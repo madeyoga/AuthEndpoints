@@ -155,7 +155,7 @@ public class PasskeyTwoFactorTests
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
             var stored = (await userManager.FindByEmailAsync(user.Email))!;
             var tickets = scope.ServiceProvider.GetRequiredService<PasskeyTwoFactorTickets>();
-            expired = tickets.Create(
+            expired = tickets.Create<TestAppUser>(
                 stored.Id,
                 await userManager.GetSecurityStampAsync(stored),
                 useCookies: null,
@@ -177,6 +177,35 @@ public class PasskeyTwoFactorTests
 
         // None of those reached the code check, so none counted toward lockout.
         Assert.Equal(0, await AccessFailedCountAsync(factory, user.Email));
+    }
+
+    [Fact]
+    public async Task Ticket_IsNotSingleUse_UntilItExpiresOrTheStampChanges()
+    {
+        // Documented behaviour: like a password resent with a code, the ticket works with any valid code until it
+        // expires or the security stamp changes. Each use still needs a valid second factor.
+        await using var root = new TestWebApplicationFactory();
+        using var factory = Host(root, "bearer", skipTwoFactor: false);
+        var user = await RegisterPasskeyUserAsync(factory);
+        var key = await EnableTwoFactorAsync(factory, user.Email);
+
+        using var client = TestHelpers.CreateClientWithCookies(factory);
+        var ticket = await AssertRequiresTwoFactorAsync(await AssertPasskeyAsync(factory, client, user), false);
+        await AssertSignedInAsync("bearer", await PostLoginAsync(client, new { twoFactorTicket = ticket, twoFactorCode = TotpHelper.GenerateCode(key) }));
+        await AssertSignedInAsync("bearer", await PostLoginAsync(client, new { twoFactorTicket = ticket, twoFactorCode = TotpHelper.GenerateCode(key) }));
+        await AssertInvalidCredentialsAsync(await PostLoginAsync(client, new { twoFactorTicket = ticket, twoFactorCode = "000000x" }));
+    }
+
+    [Fact]
+    public async Task Ticket_IsBoundToItsUserType()
+    {
+        await using var root = new TestWebApplicationFactory();
+        using var factory = Host(root, "bearer", skipTwoFactor: false);
+        var tickets = factory.Services.GetRequiredService<PasskeyTwoFactorTickets>();
+        var ticket = tickets.Create<TestAppUser>("5", "stamp", useCookies: null, useSessionCookies: null);
+
+        Assert.NotNull(tickets.Read<TestAppUser>(ticket));
+        Assert.Null(tickets.Read<IdentityUser>(ticket));
     }
 
     [Theory]
@@ -245,6 +274,9 @@ public class PasskeyTwoFactorTests
 
         var credentialAndCode = await PostLoginAsync(client, new { credentialJson = "{}", twoFactorCode = "123456" });
         await AssertBadRequestAsync(credentialAndCode, PasskeyTwoFactorSignIn.CodeWithoutTicketDetail);
+
+        var bothCodes = await PostLoginAsync(client, new { twoFactorTicket = "t", twoFactorCode = "123456", twoFactorRecoveryCode = "r" });
+        await AssertBadRequestAsync(bothCodes, PasskeyTwoFactorSignIn.BothCodesDetail);
 
         // Unchanged: no credential at all.
         var empty = await PostLoginAsync(client, new { });
