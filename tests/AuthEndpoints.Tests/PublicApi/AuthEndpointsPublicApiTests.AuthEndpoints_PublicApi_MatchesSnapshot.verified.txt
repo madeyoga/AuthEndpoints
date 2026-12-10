@@ -49,7 +49,9 @@
     public sealed class AuthEndpointsReAuthOptions
     {
         public AuthEndpointsReAuthOptions() { }
+        public bool AllowEmailCodeFallbacks { get; set; }
         public System.TimeSpan Lifetime { get; set; }
+        public AuthEndpoints.ReAuthProofPolicy ProofPolicy { get; set; }
     }
     public static class AuthEndpointsServiceCollectionExtensions
     {
@@ -106,6 +108,11 @@
         public PasswordFeatureOptions() { }
         public bool Recovery { get; set; }
         public bool SignUp { get; set; }
+    }
+    public enum ReAuthProofPolicy
+    {
+        AnyFactor = 0,
+        StrongestAvailable = 1,
     }
     public static class SignInCompleterServiceCollectionExtensions
     {
@@ -453,6 +460,7 @@ namespace AuthEndpoints.Identity
         PasswordSet = 1,
         PasswordRemoved = 2,
         RegistrationAttempted = 3,
+        AuthenticatorRecovered = 4,
     }
     public sealed record AccountSecurityEvent<TUser> : System.IEquatable<AuthEndpoints.Identity.AccountSecurityEvent<TUser>>
         where TUser :  class
@@ -529,6 +537,25 @@ namespace AuthEndpoints.Identity
     {
         public static Microsoft.AspNetCore.Identity.IdentityBuilder AddAuthEndpointsIdentity<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<Microsoft.AspNetCore.Identity.IdentityOptions>? configure = null)
             where TUser :  class, new () { }
+    }
+    public sealed class AuthenticatorRecoveryCompleteRequest
+    {
+        public AuthenticatorRecoveryCompleteRequest() { }
+        public string? RecoveryGrant { get; init; }
+        public string? TwoFactorCode { get; init; }
+    }
+    public sealed class AuthenticatorRecoveryRequest
+    {
+        public AuthenticatorRecoveryRequest() { }
+        public string? TwoFactorRecoveryCode { get; init; }
+    }
+    public sealed class AuthenticatorRecoveryResponse
+    {
+        public AuthenticatorRecoveryResponse() { }
+        public required int ExpiresInSeconds { get; init; }
+        public required int RecoveryCodesLeft { get; init; }
+        public required string RecoveryGrant { get; init; }
+        public required string SharedKey { get; init; }
     }
     public sealed class BearerRefreshRequest
     {
@@ -918,6 +945,7 @@ namespace AuthEndpoints.ReAuth
     public sealed record AuthMethodsResponse : System.IEquatable<AuthEndpoints.ReAuth.AuthMethodsResponse>
     {
         public AuthMethodsResponse(bool Password, bool Authenticator, bool RecoveryCodes, bool Passkeys, int PasskeyCount, bool EmailCode) { }
+        public System.Collections.Generic.IReadOnlyList<string> AcceptedProofs { get; init; }
         public bool Authenticator { get; init; }
         public bool EmailCode { get; init; }
         public int PasskeyCount { get; init; }

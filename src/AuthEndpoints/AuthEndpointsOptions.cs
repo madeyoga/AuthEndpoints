@@ -33,8 +33,8 @@ public sealed class EmailConfirmationOptions
 }
 
 /// <summary>
-/// Lifetime for the ReAuth cookie and header <c>reauthToken</c>.
-/// Both use this value for the same confirm. The cookie is not persistent
+/// Step-up (ReAuth) settings: the proof lifetime and which proofs <c>confirmIdentity</c> accepts.
+/// The cookie and header <c>reauthToken</c> use <see cref="Lifetime"/> for the same confirm. The cookie is not persistent
 /// and does not slide. Valid range: 1 minute through 60 minutes.
 /// Set it with <c>services.Configure&lt;AuthEndpointsReAuthOptions&gt;</c>.
 /// </summary>
@@ -46,6 +46,41 @@ public sealed class AuthEndpointsReAuthOptions
     /// ticket <c>ExpiresUtc</c>, and <c>reauthToken</c> expiry.
     /// </summary>
     public TimeSpan Lifetime { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Which proofs <c>POST /confirmIdentity</c> accepts. Default: <see cref="ReAuthProofPolicy.AnyFactor"/> in 5.x.
+    /// The next major version changes the default to <see cref="ReAuthProofPolicy.StrongestAvailable"/>.
+    /// <c>GET /manage/authMethods</c> lists the accepted proofs in <c>acceptedProofs</c> under either policy.
+    /// </summary>
+    public ReAuthProofPolicy ProofPolicy { get; set; } = ReAuthProofPolicy.AnyFactor;
+
+    /// <summary>
+    /// Under <see cref="ReAuthProofPolicy.StrongestAvailable"/>, lets a passkey account without two-factor
+    /// authentication confirm with its password plus an emailed step-up code in one request, for a user who lost the
+    /// passkey device. Default: <see langword="true"/>. Treated as <see langword="false"/> when email-code send is not
+    /// registered (<c>AddEmailCodeSendEndpoints</c>, <c>AddEmailCodeEndpoints</c>, or <c>.AddEmailCode()</c>).
+    /// Has no effect under <see cref="ReAuthProofPolicy.AnyFactor"/>, which accepts the password alone.
+    /// </summary>
+    public bool AllowEmailCodeFallbacks { get; set; } = true;
+}
+
+/// <summary>Which proofs <c>POST /confirmIdentity</c> accepts. See <see cref="AuthEndpointsReAuthOptions.ProofPolicy"/>.</summary>
+public enum ReAuthProofPolicy
+{
+    /// <summary>
+    /// Any one proof the account has: password, authenticator code, recovery code, passkey, or email code.
+    /// The 5.x behavior. A password alone confirms an account that also has 2FA or a passkey.
+    /// </summary>
+    AnyFactor = 0,
+
+    /// <summary>
+    /// The strongest factor the account has. With a passkey or 2FA: the passkey (with user verification) or an
+    /// authenticator code; a password alone and a recovery code are refused with <c>400 ProofNotAccepted</c>.
+    /// A passkey account without 2FA may also send its password plus an emailed code
+    /// (<see cref="AuthEndpointsReAuthOptions.AllowEmailCodeFallbacks"/>). Without either: the password, or the
+    /// emailed code when the account has no password.
+    /// </summary>
+    StrongestAvailable = 1,
 }
 
 /// <summary>

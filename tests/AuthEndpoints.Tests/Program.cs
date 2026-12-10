@@ -59,6 +59,11 @@ builder.Services.AddSingleton<IEmailSender<TestAppUser>>(sp => sp.GetRequiredSer
 builder.Services.AddSingleton<IEmailCodeSender<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
 builder.Services.AddSingleton<IAccountSecurityNotifier<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
 builder.Services.AddSingleton<SoftwareWebAuthnAuthenticator>();
+if (builder.Configuration["AE_REAUTH_PROOF_POLICY"] is { Length: > 0 } proofPolicy)
+{
+    var policy = Enum.Parse<ReAuthProofPolicy>(proofPolicy, ignoreCase: true);
+    builder.Services.Configure<AuthEndpointsReAuthOptions>(o => o.ProofPolicy = policy);
+}
 
 if (builderSession is { } session)
 {
@@ -368,6 +373,10 @@ static void MapTestOnlyEndpoints(WebApplication app)
         .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = testAuthSchemes })
         .RequireAntiforgery(allowBearer: false);
 
+    // The RFC 8176 amr values on the caller's sign-in (cookie or Identity bearer).
+    app.MapGet("/test/amr", (ClaimsPrincipal user) => Results.Ok(user.FindAll("amr").Select(claim => claim.Value).ToArray()))
+        .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = testAuthSchemes });
+
     var strictGroup = app.MapGroup("/test/csrf-strict-group")
         .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = testAuthSchemes })
         .RequireAntiforgery(allowBearer: false);
@@ -411,7 +420,7 @@ static void MapTestOnlyEndpoints(WebApplication app)
         SoftwareWebAuthnAuthenticator authenticator) =>
     {
         var origin = ResolveOrigin(body.Origin, context);
-        var credentialJson = authenticator.CreateAssertion(body.OptionsJson, origin, body.CredentialId);
+        var credentialJson = authenticator.CreateAssertion(body.OptionsJson, origin, body.CredentialId, body.UserVerified ?? true);
         return Results.Ok(new { credentialJson });
     });
 }
@@ -421,7 +430,7 @@ static string ResolveOrigin(string? origin, HttpContext context) =>
         ? $"{context.Request.Scheme}://{context.Request.Host}"
         : origin;
 
-internal sealed record TestWebAuthnRequest(string OptionsJson, string? Origin, string? CredentialId);
+internal sealed record TestWebAuthnRequest(string OptionsJson, string? Origin, string? CredentialId, bool? UserVerified = null);
 
 internal sealed record TestExternalCookie(string Provider, string Key, string? Email, bool Verified);
 

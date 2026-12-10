@@ -42,6 +42,7 @@ Environment:
   AE_JWT_ABSOLUTE_LIFETIME  Positive TimeSpan (for example 00:00:03) overriding the refresh-family cap.
   AE_PASSKEY_SKIP_TWO_FACTOR  false makes passkey sign-in ask for 2FA (AuthEndpointsPasskeyOptions.SkipTwoFactor).
   AE_PASSKEY_USER_VERIFICATION  Sets IdentityPasskeyOptions.UserVerificationRequirement (default: Identity's, required).
+  AE_REAUTH_PROOF_POLICY  AnyFactor (default) or StrongestAvailable for AuthEndpointsReAuthOptions.ProofPolicy.
   OTEL_EXPORTER_OTLP_ENDPOINT  When unset, launch sets http://localhost:4317. Empty skips export.
   OTEL_SERVICE_NAME  When unset, launch sets authendpoints-demo.
   AE_DASHBOARD_URL Dashboard UI origin for traces (default http://localhost:18888).
@@ -315,6 +316,7 @@ cmd_launch() {
       AE_JWT_ABSOLUTE_LIFETIME="${AE_JWT_ABSOLUTE_LIFETIME:-}" \
       AE_PASSKEY_SKIP_TWO_FACTOR="${AE_PASSKEY_SKIP_TWO_FACTOR:-}" \
       AE_PASSKEY_USER_VERIFICATION="${AE_PASSKEY_USER_VERIFICATION:-}" \
+      AE_REAUTH_PROOF_POLICY="${AE_REAUTH_PROOF_POLICY:-}" \
       OTEL_EXPORTER_OTLP_ENDPOINT="${OTEL_EXPORTER_OTLP_ENDPOINT}" \
       OTEL_SERVICE_NAME="${OTEL_SERVICE_NAME}" \
       dotnet "$AE_DLL"

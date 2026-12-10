@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AuthEndpoints.Identity;
+using AuthEndpoints.Sessions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -53,7 +54,12 @@ internal sealed class ReauthenticatedHandler : AuthorizationHandler<Reauthentica
             return;
         }
 
-        if (!await SecurityStampMatchesAsync(httpContext, context.User, reauthPrincipal))
+        if (!SameSession(context.User, reauthPrincipal))
+        {
+            return;
+        }
+
+        if (!await UserStillMatchesAsync(httpContext, context.User, reauthPrincipal))
         {
             return;
         }
@@ -61,12 +67,33 @@ internal sealed class ReauthenticatedHandler : AuthorizationHandler<Reauthentica
         context.Succeed(requirement);
     }
 
-    private async Task<bool> SecurityStampMatchesAsync(
+    /// <summary>
+    /// A proof is for the session that confirmed it. With active sessions on, each sign-in carries <c>ae_sid</c> and the
+    /// proof copies it, so a proof leaked from one session does not work in another session of the same user.
+    /// Without active sessions neither carries one, and this passes.
+    /// </summary>
+    internal static bool SameSession(ClaimsPrincipal signedInUser, ClaimsPrincipal reauthPrincipal)
+        => string.Equals(
+            signedInUser.FindFirst(ActiveSessionRequest.ClaimType)?.Value,
+            reauthPrincipal.FindFirst(ActiveSessionRequest.ClaimType)?.Value,
+            StringComparison.Ordinal);
+
+    /// <summary>
+    /// The proof's security stamp is still the user's, and the account is not locked out now.
+    /// Lockout does not rotate the stamp, so it is checked when the proof is used, not only when it was issued.
+    /// </summary>
+    private async Task<bool> UserStillMatchesAsync(
         HttpContext httpContext,
         ClaimsPrincipal signedInUser,
         ClaimsPrincipal reauthPrincipal)
     {
         var stamps = httpContext.RequestServices.GetRequiredService<IReAuthSecurityStamp>();
+        var state = await stamps.GetStateAsync(signedInUser);
+        if (state is null || state.LockedOut)
+        {
+            return false;
+        }
+
         if (!stamps.SupportsUserSecurityStamp)
         {
             return true;
@@ -74,14 +101,9 @@ internal sealed class ReauthenticatedHandler : AuthorizationHandler<Reauthentica
 
         var stampClaimType = _identityOptions.Value.ClaimsIdentity.SecurityStampClaimType;
         var proofStamp = reauthPrincipal.FindFirst(stampClaimType)?.Value;
-        if (string.IsNullOrEmpty(proofStamp))
-        {
-            return false;
-        }
-
-        var currentStamp = await stamps.GetCurrentStampAsync(signedInUser);
-        return !string.IsNullOrEmpty(currentStamp)
-            && string.Equals(proofStamp, currentStamp, StringComparison.Ordinal);
+        return !string.IsNullOrEmpty(proofStamp)
+            && !string.IsNullOrEmpty(state.Stamp)
+            && string.Equals(proofStamp, state.Stamp, StringComparison.Ordinal);
     }
 
     private static async Task<ClaimsPrincipal?> FindMatchingReauthAsync(

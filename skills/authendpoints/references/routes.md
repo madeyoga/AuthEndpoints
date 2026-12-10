@@ -20,12 +20,16 @@ Paths below use `/auth`, as in `MapAuthEndpoints<AppUser>("/auth", AuthEndpoints
 | `GET` | `/auth/manage/authMethods` | Yes | | | |
 | `GET` | `/auth/manage/2fa` | Yes | | | |
 | `POST` | `/auth/manage/2fa` | Yes | Yes | Yes | |
+| `POST` | `/auth/manage/2fa/recovery` | Yes | Yes | | `ConfirmIdentity` |
+| `POST` | `/auth/manage/2fa/recovery/complete` | Yes | Yes | | `ConfirmIdentity` |
 | `GET` | `/auth/manage/info` | Yes | | | |
 | `POST` | `/auth/manage/info` | Yes | Yes | Yes | |
 | `POST` | `/auth/manage/password` | Yes | Yes | Yes | `AccountAbuse` |
 | `DELETE` | `/auth/manage/password` | Yes | Yes | Yes | `AccountAbuse` |
 
 `GET /auth/manage/2fa` returns `isTwoFactorEnabled` and `recoveryCodesLeft`. `POST /auth/manage/2fa` changes the security stamp. It refreshes a cookie session and renews the ReAuth proof for the new stamp with the original expiry, so enabling 2FA after `{}` needs no second step-up. A ReAuth cookie is reissued. A token sent in `X-AuthEndpoints-Reauth` comes back renewed in the `X-AuthEndpoints-Reauth` response header. The old token then gets `403`. A cross-origin browser client needs `WithExposedHeaders("X-AuthEndpoints-Reauth")` in its CORS policy to read it.
+
+`POST /auth/manage/2fa/recovery` spends one `twoFactorRecoveryCode` and returns `recoveryGrant` and a new `sharedKey`. It needs no ReAuth proof; a wrong code counts toward lockout. `POST /auth/manage/2fa/recovery/complete` with `{ recoveryGrant, twoFactorCode }` (a code from the new key) stores the key, returns 10 new `recoveryCodes`, rotates the security stamp, and raises `AccountSecurityEventKind.AuthenticatorRecovered`. The old authenticator works until then. The grant only replaces the authenticator, for the same user and session, and is not a ReAuth proof. A spent, expired, or foreign grant is `400` `RecoveryGrantInvalid`.
 
 `POST /auth/manage/password` sets a first password. It returns `404` when password sign-in is not mapped, and `400` when the account already has a password. Change an existing password with `POST /auth/manage/info`. Changing or setting a password keeps the acting cookie session and its ReAuth proof. Other sessions end. It raises `AccountSecurityEventKind.PasswordSet` on `IAccountSecurityNotifier<TUser>`, with a null `Email` when the account has none.
 

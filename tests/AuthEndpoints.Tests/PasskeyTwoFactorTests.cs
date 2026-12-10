@@ -197,6 +197,34 @@ public class PasskeyTwoFactorTests
     }
 
     [Fact]
+    public async Task TicketStep_AddsMfaToAmr_EvenWithPreferredUserVerification()
+    {
+        // With user verification "preferred" a passkey alone is amr [pop]; the two-factor step adds mfa.
+        // The compose host (Identity bearer on /account, application cookie with useCookies) maps /test/amr.
+        await using var root = new TestWebApplicationFactory();
+        using var factory = root.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("AE_PASSKEY_SKIP_TWO_FACTOR", "false");
+            builder.UseSetting("AE_PASSKEY_USER_VERIFICATION", "preferred");
+        });
+        var user = await RegisterPasskeyUserAsync(factory, "/account/passkeys");
+        var key = await EnableTwoFactorAsync(factory, user.Email);
+
+        using var client = TestHelpers.CreateClientWithCookies(factory);
+        var ticket = await AssertRequiresTwoFactorAsync(
+            await AssertPasskeyAsync(factory, client, user, query: "?useCookies=true", prefix: "/account/passkeys"),
+            expectRequiresTwoFactorExtension: false);
+        var signIn = await PostLoginAsync(
+            client,
+            new { twoFactorTicket = ticket, twoFactorCode = TotpHelper.GenerateCode(key) },
+            "/account/passkeys/login");
+        Assert.True(signIn.IsSuccessStatusCode, await signIn.Content.ReadAsStringAsync());
+
+        var amr = await client.GetFromJsonAsync<string[]>("/test/amr") ?? [];
+        Assert.Equal(["pop", "mfa"], amr);
+    }
+
+    [Fact]
     public async Task Ticket_IsBoundToItsUserType()
     {
         await using var root = new TestWebApplicationFactory();
