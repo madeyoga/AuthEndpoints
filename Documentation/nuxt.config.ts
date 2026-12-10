@@ -140,7 +140,7 @@ export default defineNuxtConfig({
     description: 'Sign-up and sign-in endpoints for ASP.NET Core Identity: passwords, passkeys, emailed codes, GitHub and Google, two-factor codes, cookies, and tokens.',
     full: {
       title: 'AuthEndpoints - Full Documentation',
-      description: 'Complete documentation for AuthEndpoints: get started, guides, composable endpoints, reference, and concepts.'
+      description: 'Complete documentation for AuthEndpoints: get started, guides, reference, concepts, and upgrade guides.'
     },
     sections: [
       {
@@ -158,13 +158,6 @@ export default defineNuxtConfig({
         ]
       },
       {
-        title: 'Composable endpoints',
-        contentCollection: 'docs',
-        contentFilters: [
-          { field: 'path', operator: 'LIKE', value: '/composables%' }
-        ]
-      },
-      {
         title: 'Reference',
         contentCollection: 'docs',
         contentFilters: [
@@ -176,6 +169,13 @@ export default defineNuxtConfig({
         contentCollection: 'docs',
         contentFilters: [
           { field: 'path', operator: 'LIKE', value: '/concepts%' }
+        ]
+      },
+      {
+        title: 'Upgrade',
+        contentCollection: 'docs',
+        contentFilters: [
+          { field: 'path', operator: 'LIKE', value: '/upgrade%' }
         ]
       },
       {

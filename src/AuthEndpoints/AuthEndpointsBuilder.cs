@@ -139,6 +139,11 @@ public abstract class AuthEndpointsBuilder
             Services.Configure<IdentityPasskeyOptions>(passkeys => passkeys.ServerDomain = serverDomain);
         }
 
+        if (!options.SkipTwoFactor)
+        {
+            Services.Configure<AuthEndpointsPasskeyOptions>(passkeys => passkeys.SkipTwoFactor = false);
+        }
+
         return this;
     }
 
@@ -318,4 +323,11 @@ public sealed class PasskeyFeatureOptions
 
     /// <summary>Adds listing, adding, renaming, and removing a signed-in user's passkeys. Default: true.</summary>
     public bool Management { get; set; } = true;
+
+    /// <summary>
+    /// When true (default), passkey sign-in does not ask for two-factor authentication. When false, a user with
+    /// two-factor authentication on must also send an authenticator or recovery code. Sets
+    /// <see cref="AuthEndpointsPasskeyOptions.SkipTwoFactor"/>.
+    /// </summary>
+    public bool SkipTwoFactor { get; set; } = true;
 }

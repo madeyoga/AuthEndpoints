@@ -475,6 +475,41 @@ public class ActiveSessionTests
         Assert.False((await host.Client.PostAsJsonAsync("/auth/refresh", new { refreshToken = refresh })).IsSuccessStatusCode);
     }
 
+    [Fact]
+    public async Task ReAuthProof_IsBoundToTheSessionThatConfirmed()
+    {
+        await using var host = await CookieHost.StartAsync();
+        var email = Email();
+        await host.SeedAsync(email);
+        var first = await host.SignInPasswordAsync(email, "Passw0rd!");
+        var second = await host.SignInPasswordAsync(email, "Passw0rd!");
+
+        var confirmed = await host.SendAsync(first, HttpMethod.Post, "/identity/confirmIdentity", csrf: true, new { password = "Passw0rd!" });
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        using var doc = JsonDocument.Parse(await confirmed.Content.ReadAsStringAsync());
+        var token = doc.RootElement.GetProperty("reauthToken").GetString()!;
+
+        // The same user's other session cannot use the proof.
+        var elsewhere = await SendWithReauthAsync(host, second, token);
+        Assert.Equal(HttpStatusCode.Forbidden, elsewhere.StatusCode);
+
+        var here = await SendWithReauthAsync(host, first, token);
+        Assert.True(here.StatusCode == HttpStatusCode.OK, await here.Content.ReadAsStringAsync());
+    }
+
+    private static async Task<HttpResponseMessage> SendWithReauthAsync(CookieHost host, CookieJar jar, string reauthToken)
+    {
+        var csrf = await host.GetAsync(jar, "/identity/csrfToken");
+        using var csrfDoc = JsonDocument.Parse(await csrf.Content.ReadAsStringAsync());
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/identity/manage/2fa") { Content = JsonContent.Create(new { }) };
+        request.Headers.TryAddWithoutValidation("RequestVerificationToken", TestHelpers.TryGetString(csrfDoc.RootElement, "csrfToken", "CsrfToken"));
+        request.Headers.TryAddWithoutValidation(AuthEndpointsConstants.ReAuthHeaderName, reauthToken);
+        jar.Apply(request, host.Client.BaseAddress!);
+        var response = await host.Client.SendAsync(request);
+        jar.Capture(response, host.Client.BaseAddress!);
+        return response;
+    }
+
     private static async Task WithStoreAsync(Func<ActiveSessionService, ActiveSessionsDbContext, string, Task> test)
     {
         var path = Path.Combine(Path.GetTempPath(), $"ae-sessions-store-{Guid.NewGuid():N}.sqlite");

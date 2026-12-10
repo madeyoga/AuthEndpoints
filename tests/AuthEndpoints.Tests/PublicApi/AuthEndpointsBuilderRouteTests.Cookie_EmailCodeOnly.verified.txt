@@ -26,6 +26,8 @@ POST /auth/emailCode/send name=(none) auth=(none) antiforgery=false rateLimit=Au
 POST /auth/emailCode/verify name=(none) auth=(none) antiforgery=false rateLimit=AuthEndpoints.Login
 POST /auth/logout name=(none) auth=(default) antiforgery=true rateLimit=(none)
 POST /auth/manage/2fa name=(none) auth=Identity.Application,Identity.Bearer;(default) antiforgery=true rateLimit=(none)
+POST /auth/manage/2fa/recovery name=(none) auth=Identity.Application,Identity.Bearer antiforgery=true rateLimit=AuthEndpoints.ConfirmIdentity
+POST /auth/manage/2fa/recovery/complete name=(none) auth=Identity.Application,Identity.Bearer antiforgery=true rateLimit=AuthEndpoints.ConfirmIdentity
 POST /auth/manage/info name=(none) auth=Identity.Application,Identity.Bearer;(default) antiforgery=true rateLimit=(none)
 POST /auth/manage/password name=(none) auth=Identity.Application,Identity.Bearer;(default) antiforgery=true rateLimit=AuthEndpoints.AccountAbuse
 POST /auth/resendConfirmationEmail name=(none) auth=Identity.Application,Identity.Bearer antiforgery=true rateLimit=AuthEndpoints.AccountAbuse

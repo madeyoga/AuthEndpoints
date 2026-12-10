@@ -51,7 +51,7 @@ public class DocumentationContractTests
     public void CompositionTable_MatchesRouteSnapshots()
     {
         var repo = FindRepoRoot();
-        var table = File.ReadAllText(Path.Combine(repo, "Documentation", "content", "4.modules", "03.composition.md"));
+        var table = File.ReadAllText(Path.Combine(repo, "Documentation", "content", "4.modules", "02.composition.md"));
         var rows = ParseCompositionRows(table);
         Assert.NotEmpty(rows);
 
@@ -94,8 +94,8 @@ public class DocumentationContractTests
             FindRepoRoot(),
             "Documentation",
             "content",
-            "1.getting-started",
-            "8.upgrading-to-4.md"));
+            "6.upgrade",
+            "2.to-4.md"));
 
         Assert.Contains(
             "This page lists every breaking change from 3.4.1 to 4.0.0 and its migration.",
@@ -201,11 +201,11 @@ public class DocumentationContractTests
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp13);
         var usings = CSharpSyntaxTree.ParseText(WebSdkGlobalUsings, parseOptions);
 
-        var guide = Path.Combine(docs, "content", "1.getting-started", "8.upgrading-to-4.md");
+        var guide = Path.Combine(docs, "content", "6.upgrade", "2.to-4.md");
         var guideSamples = ExtractFences(guide, "cs").ToList();
         Assert.Equal(3, guideSamples.Count);
 
-        var guide5 = Path.Combine(docs, "content", "1.getting-started", "9.upgrading-to-5.md");
+        var guide5 = Path.Combine(docs, "content", "6.upgrade", "1.to-5.md");
         var guide5Samples = ExtractFences(guide5, "cs").ToList();
         Assert.Equal(4, guide5Samples.Count);
 

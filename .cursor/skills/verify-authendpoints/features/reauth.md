@@ -9,6 +9,8 @@ A signed-in user must prove their identity again before changing password or oth
 - `confirm-wrong` does not issue a token for the wrong password.
 - `manage-without-reauth` rejects `POST /identity/manage/info` password change without ReAuth.
 - `manage-with-reauth` changes the password when CSRF and `X-AuthEndpoints-Reauth` are present, after which the new password can log in.
+- `accepted-proofs` lists `acceptedProofs` from `GET /identity/manage/authMethods`. With `AE_REAUTH_PROOF_POLICY=StrongestAvailable` on launch, an account with 2FA gets `400` `ProofNotAccepted` for `{ "password" }` (no lockout count), and a passkey account without 2FA can send `{ "password", "emailCode" }` (needs `AE_EMAIL_CODE=true`).
+- `recover-authenticator` spends a recovery code on `POST /identity/manage/2fa/recovery` (no ReAuth), then `POST /identity/manage/2fa/recovery/complete` with a code from the returned `sharedKey` stores the new key and returns 10 new `recoveryCodes`. The grant is not a ReAuth proof.
 
 ## How to get to it (user POV)
 
@@ -35,6 +37,10 @@ Preconditions:
 - **New password works.** `unset AE_REAUTH` and empty the jar (`: > "$AE_COOKIE_JAR"`). Run `ae-http.sh post /identity/login "{\"email\":\"${EMAIL}\",\"password\":\"ChangedPass1!\"}" --out login-new`. Status is `200` or `204`. Then `ae-http.sh get /identity/manage/info --out info-new` is `200`.
 - **Traces.** Run `ae-http.sh traces`. Error spans and exception events are both zero. `ae-http.sh traces sql` lists `db.statement` for `confirmIdentity` and the manage mutation and flags a repeated identical statement in one trace.
 - **Proof.** Keep `auth-methods.body`, `confirm.body` (`reauthToken`), `info-no-reauth.status` (401/403), `info-reauth.status` (`200`), `login-new.status`, and `traces-summary.txt`.
+
+- **Recover the authenticator.** On a fresh account with 2FA on and a recovery code (turn 2FA on through `POST /identity/manage/2fa` with ReAuth, and keep the `recoveryCodes`), with no ReAuth cookie in the jar: `ae-http.sh post --csrf /identity/manage/2fa/recovery "{\"twoFactorRecoveryCode\":\"${CODE}\"}" --out recover-start`. Status is `200`; body has `recoveryGrant` and `sharedKey`; headers have `Cache-Control` with `no-store`. `ae-http.sh get /test/reauth --out recover-not-reauth` is `403`. Compute a TOTP from `sharedKey` (Base32, HMAC-SHA1, 30 s, 6 digits) and post `{ recoveryGrant, twoFactorCode }` to `/identity/manage/2fa/recovery/complete` (`--out recover-complete`). Status is `200` with 10 `recoveryCodes`. Posting the same grant again is `400` with title `RecoveryGrantInvalid`.
+
+- **Strongest available.** Launch with `AE_REAUTH_PROOF_POLICY=StrongestAvailable` and `AE_EMAIL_CODE=true`. Turn 2FA on for a fresh account as in the recovery step. `GET /identity/manage/authMethods` lists `acceptedProofs` `["twoFactorCode"]`. `{ "password" }` on `confirmIdentity` is `400` with title `ProofNotAccepted` and an `acceptedProofs` extension. `{ "twoFactorCode" }` is `200`.
 
 ## Gotchas
 

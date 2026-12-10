@@ -18,6 +18,11 @@ Compose keeps antiforgery on the anonymous `/account/passkeys` ceremonies. A cer
 - `confirm-then-login` confirms the emailed link, then passkey login with `?useCookies=true` establishes a session.
 - `list-passkeys` returns the stored credential from `GET /account/passkeys/` after a cookie register.
 - `delete-last-method` returns 400 `Cannot remove the last sign-in method.` when ReAuth deletes the only credential.
+- `two-factor-skip` (default) signs a user with 2FA on in with the passkey alone.
+- `two-factor-ticket` (`AE_PASSKEY_SKIP_TWO_FACTOR=false`) returns `401` title `RequiresTwoFactor` with `twoFactorTicket` and no session; `{ twoFactorTicket, twoFactorCode }` or `{ twoFactorTicket, twoFactorRecoveryCode }` then signs in. JWT adds `requiresTwoFactor: true`.
+- `two-factor-remembered` skips the ticket step for an application-cookie sign-in after a persistent cookie sign-in set `Identity.TwoFactorRememberMe`.
+- `two-factor-bad-body` returns `400` title `Invalid Request` for `credentialJson` plus a ticket, or a ticket without a code.
+- `uv-warning` logs one `AuthEndpoints` warning at startup when `AE_PASSKEY_USER_VERIFICATION` is `preferred` or `discouraged` and `SkipTwoFactor` is `true`.
 
 ## How to get to it (user POV)
 
@@ -58,6 +63,20 @@ Preconditions:
 - **JWT completer.** Do not drive it here. The compose host's `/account/passkeys` map does not select it. Use `AE_HOST_MODE=builder-jwt` for JWT passkeys.
 - **Traces.** Run `ae-http.sh traces` on each host. Error spans and exception events are both zero. `ae-http.sh traces sql` lists `db.statement` for the passkey routes you called and flags a repeated identical statement in one trace. On a fresh host, `ae-http.sh traces probe` compares `POST /account/passkeys/requestOptions` for an existing email vs an unknown email (two runs each). A large median gap is a timing side-channel flag in `traces-summary.txt`.
 - **Proof.** Keep the unconfirmed register headers (no session cookie), `pk-info-before-confirm.status` (`401`), confirm GET, login plus info, the bearer register body (`accessToken`, no `credentialId`), the cookie register body and `Set-Cookie`, `pk-list.body`, `pk-delete-last.status` (`400`), and both `traces-summary.txt` files.
+
+## Two-factor after a passkey
+
+Preconditions: launch with `AE_PASSKEY_SKIP_TWO_FACTOR=false` (compose, `/account/passkeys`, Identity bearer completer; or `AE_HOST_MODE=builder-jwt` with `AE_REQUIRE_CONFIRMED_ACCOUNT=false`, `/auth/passkeys`). A user with 2FA on and a passkey is easiest to build from a password account: register, sign in, confirm identity with the password, add a passkey (`creationOptions`, attest, `POST /passkeys/`), then `POST /manage/2fa {}` for `sharedKey` and `POST /manage/2fa {"enable":true,"twoFactorCode"}` with a TOTP computed from that key (RFC 6238, SHA-1, 30 s, 6 digits). Keep one recovery code from the enable body. Log out and empty the jar.
+
+- **Step 1.** `requestOptions` with the email, assert with `credentialId`, then `POST /account/passkeys/login?useCookies=true` `{credentialJson}` (`--out pk-login-1`). Status `401`, title `RequiresTwoFactor`, body has `twoFactorTicket`. No `.AspNetCore.Identity.Application` in the headers. `GET /identity/manage/info` is `401`. On `builder-jwt` the body also has `requiresTwoFactor: true` and no `AuthEndpoints.Jwt.RefreshToken` cookie is set.
+- **Bad bodies.** `{credentialJson, twoFactorTicket, twoFactorCode}` is `400`. `{twoFactorTicket}` alone is `400`.
+- **Wrong code.** `{twoFactorTicket, "twoFactorCode":"000000"}` is `401` `Invalid credentials.` and counts toward lockout.
+- **Step 2.** `{twoFactorTicket, twoFactorCode}` with a fresh TOTP is `200`. Headers set `.AspNetCore.Identity.Application` and `Identity.TwoFactorRememberMe` (the ticket carried `useCookies=true`, a persistent cookie). `GET /identity/manage/info` is `200`. On `builder-jwt`: `accessToken` and the refresh cookie; `GET /auth/verify` with that bearer is `204`.
+- **Remembered browser.** Same jar, new assertion, `login?useCookies=true` is `200` with no ticket step.
+- **Bearer + recovery code.** New jar, assertion with no query flag is `401` with a ticket. `{twoFactorTicket, twoFactorRecoveryCode}` is `200` with `accessToken`; `manage/info` with that bearer is `200`. Sending the same recovery code again is `401`.
+- **UV warning.** Launch with `AE_PASSKEY_USER_VERIFICATION=preferred` and `AE_PASSKEY_SKIP_TWO_FACTOR` unset. `host.log` has exactly one `warn: AuthEndpoints` line naming `UserVerificationRequirement is 'preferred'`. With both unset there is none.
+- **Traces.** `passkeys/login` has no error spans and no N+1 flag. Step 2 with a right code after a wrong one writes one `UPDATE AspNetUsers` (the access-failed reset). N+1 flags on `POST /passkeys/` and `POST /manage/2fa` come from Identity's store calls during setup, not from this feature.
+- **Gotcha (JWT setup).** Adding a passkey and creating the authenticator key each rotate the security stamp. A cookie caller's ReAuth is renewed, but a header `reauthToken` is not: confirm identity again before the next sensitive call, or it is `403`.
 
 Example attest body assembly (python):
 

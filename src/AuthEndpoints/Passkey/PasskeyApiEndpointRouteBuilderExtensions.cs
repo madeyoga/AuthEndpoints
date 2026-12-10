@@ -354,6 +354,7 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
         RouteHandlerBuilder? login = null;
         if (loginRoute)
         {
+            PasskeyUserVerificationWarning.LogOnce(group);
             login = group.MapPost("/login", PasskeyEndpoints<TUser>.Login)
                 .WithSummary("Sign in with a passkey assertion.")
                 .WithDescription("""
@@ -364,6 +365,9 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
                     neither → Identity bearer token (AccessTokenResponse).
                     Pass session: AuthEndpointsSession.Jwt or completer: SignInCompleters.Jwt for Simple JWT
                     (access token + refresh cookie).
+                    With AuthEndpointsPasskeyOptions.SkipTwoFactor false and two-factor on for the user, the assertion
+                    returns 401 RequiresTwoFactor with twoFactorTicket. Send { twoFactorTicket, twoFactorCode } or
+                    { twoFactorTicket, twoFactorRecoveryCode } (no credentialJson) to finish sign-in.
                     CSRF (antiforgery) is required for a cookie session and for JWT with cookie refresh transport.
                     Identity bearer and JWT with body refresh transport do not require it.
                     """)
