@@ -8,6 +8,8 @@ A recovery code is for a lost authenticator: `POST /manage/2fa/recovery` spends 
 
 A passkey proof needs user verification (a PIN or biometric checked by the authenticator) because `IdentityPasskeyOptions.UserVerificationRequirement` defaults to `required` in .NET 10. Identity rejects a touch-only assertion. Setting it to `preferred` or `discouraged` relaxes step-up too.
 
+`GET /manage/authMethods` returns `acceptedProofs`: the proofs `confirmIdentity` accepts for this account (`passkey`, `twoFactorCode`, `password+emailCode`, `password`, `emailCode`, `twoFactorRecoveryCode`). Render only those. `AuthEndpointsReAuthOptions.ProofPolicy` is `AnyFactor` (any one factor, the 5.x default) or `StrongestAvailable` (with a passkey or 2FA, only the passkey or an authenticator code; a passkey account without 2FA may also send `password` and `emailCode` together). Under `StrongestAvailable`, a proof the account may not use returns `400` `ProofNotAccepted` with `acceptedProofs`, and does not count toward lockout. Startup fails for `StrongestAvailable` unless passkey user verification is `required`.
+
 Pair `.RequireReauth()` with an authorization requirement that signs the user in. `ReAuthPolicy` adds no authentication schemes. A signed-in caller without step-up gets `403`.
 
 Module: [ReAuth](https://authendpoints.harten.id/modules/reauth).

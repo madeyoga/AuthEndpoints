@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.ReAuth;
@@ -29,6 +30,8 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddDataProtection();
         services.TryAddSingleton<ReAuthTokenService>();
+        services.TryAddSingleton<ReAuthStepUpRules>();
+        services.AddSingleton<IHostedService, ReAuthProofPolicyStartup>();
 
         services.AddOptions<AuthEndpointsReAuthOptions>().ValidateOnStart();
         services.TryAddEnumerable(

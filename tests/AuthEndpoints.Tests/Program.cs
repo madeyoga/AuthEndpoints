@@ -54,6 +54,11 @@ builder.Services.AddSingleton<IEmailSender<TestAppUser>>(sp => sp.GetRequiredSer
 builder.Services.AddSingleton<IEmailCodeSender<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
 builder.Services.AddSingleton<IAccountSecurityNotifier<TestAppUser>>(sp => sp.GetRequiredService<CapturingEmailSender>());
 builder.Services.AddSingleton<SoftwareWebAuthnAuthenticator>();
+if (builder.Configuration["AE_REAUTH_PROOF_POLICY"] is { Length: > 0 } proofPolicy)
+{
+    var policy = Enum.Parse<ReAuthProofPolicy>(proofPolicy, ignoreCase: true);
+    builder.Services.Configure<AuthEndpointsReAuthOptions>(o => o.ProofPolicy = policy);
+}
 
 if (builderSession is { } session)
 {

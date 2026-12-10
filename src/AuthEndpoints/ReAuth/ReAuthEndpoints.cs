@@ -14,22 +14,12 @@ namespace AuthEndpoints.ReAuth;
 internal static class ReAuthEndpoints<TUser>
     where TUser : class, new()
 {
-    public static Task<Results<Ok<AuthMethodsResponse>, UnauthorizedHttpResult>> AuthMethods(
-        ClaimsPrincipal principal,
-        UserManager<TUser> userManager)
-        => ListAuthMethods(principal, userManager, includeEmailCode: false, services: null);
+    internal const string ProofNotAcceptedTitle = "ProofNotAccepted";
 
-    public static Task<Results<Ok<AuthMethodsResponse>, UnauthorizedHttpResult>> AuthMethods(
+    public static async Task<Results<Ok<AuthMethodsResponse>, UnauthorizedHttpResult>> AuthMethods(
         ClaimsPrincipal principal,
         UserManager<TUser> userManager,
         IServiceProvider services)
-        => ListAuthMethods(principal, userManager, includeEmailCode: true, services);
-
-    private static async Task<Results<Ok<AuthMethodsResponse>, UnauthorizedHttpResult>> ListAuthMethods(
-        ClaimsPrincipal principal,
-        UserManager<TUser> userManager,
-        bool includeEmailCode,
-        IServiceProvider? services)
     {
         var user = await userManager.GetUserAsync(principal);
         if (user is null)
@@ -37,27 +27,20 @@ internal static class ReAuthEndpoints<TUser>
             return TypedResults.Unauthorized();
         }
 
-        var passkeys = await userManager.GetPasskeysAsync(user);
-        var passkeyCount = passkeys.Count;
-        var recoveryCodesLeft = await userManager.CountRecoveryCodesAsync(user);
-        var emailCode = false;
-        if (includeEmailCode
-            && services is not null
-            && AuthEndpointsFeatures.For(services).EmailCode.CanConfirmIdentity)
-        {
-            var options = services.GetRequiredService<IOptions<EmailCodeOptions>>().Value;
-            emailCode = await EmailCodeReAuthGate.IsAvailableAsync(userManager, user, options);
-        }
+        var factors = await ReAuthFactors.ReadAsync(services, userManager, user);
+        var accepted = services.GetRequiredService<ReAuthStepUpRules>().AcceptedProofs(factors);
 
         // Recovery codes are a second factor: they prove nothing while two-factor authentication is off.
-        var twoFactorEnabled = await userManager.GetTwoFactorEnabledAsync(user);
         return TypedResults.Ok(new AuthMethodsResponse(
-            Password: await userManager.HasPasswordAsync(user),
-            Authenticator: twoFactorEnabled,
-            RecoveryCodes: twoFactorEnabled && recoveryCodesLeft > 0,
-            Passkeys: passkeyCount > 0,
-            PasskeyCount: passkeyCount,
-            EmailCode: emailCode));
+            Password: factors.HasPassword,
+            Authenticator: factors.TwoFactorEnabled,
+            RecoveryCodes: factors.TwoFactorEnabled && factors.RecoveryCodesLeft > 0,
+            Passkeys: factors.HasPasskey,
+            PasskeyCount: factors.PasskeyCount,
+            EmailCode: accepted.Contains(ReAuthStepUpRules.EmailCodeProof))
+        {
+            AcceptedProofs = accepted,
+        });
     }
 
     public static Task<Results<Ok<EmailCodeSendResponse>, UnauthorizedHttpResult, ProblemHttpResult>> SendEmailCode(
@@ -98,17 +81,16 @@ internal static class ReAuthEndpoints<TUser>
             return TypedResults.Unauthorized();
         }
 
-        var proofCount =
-            (string.IsNullOrEmpty(request.Password) ? 0 : 1)
-            + (string.IsNullOrEmpty(request.TwoFactorCode) ? 0 : 1)
-            + (string.IsNullOrEmpty(request.TwoFactorRecoveryCode) ? 0 : 1)
-            + (string.IsNullOrEmpty(request.CredentialJson) ? 0 : 1)
-            + (string.IsNullOrEmpty(request.EmailCode) ? 0 : 1);
-
-        if (proofCount != 1)
+        var rules = context.RequestServices.GetRequiredService<ReAuthStepUpRules>();
+        var factors = await ReAuthFactors.ReadAsync(context.RequestServices, userManager, user, countRecoveryCodes: false);
+        var presented = Presented(request);
+        switch (rules.Decide(factors, presented))
         {
-            return TypedResults.BadRequest(
-                "Provide exactly one of Password, TwoFactorCode, TwoFactorRecoveryCode, CredentialJson, or EmailCode.");
+            case ReAuthProofOutcome.Malformed:
+                return TypedResults.BadRequest(rules.MalformedMessage);
+            case ReAuthProofOutcome.NotAccepted:
+                // Decided from the account's factors alone, before any secret is checked: no lockout count.
+                return ProofNotAccepted(rules.AcceptedProofs(factors));
         }
 
         // A locked-out account gets no step-up, whatever the proof.
@@ -119,7 +101,17 @@ internal static class ReAuthEndpoints<TUser>
 
         var valid = false;
 
-        if (!string.IsNullOrEmpty(request.CredentialJson))
+        if (presented == (ReAuthProofKinds.Password | ReAuthProofKinds.EmailCode))
+        {
+            var outcome = await VerifyPasswordAndEmailCodeAsync(context, userManager, user, request);
+            if (outcome == EmailCodeReAuthVerifyStatus.Unavailable)
+            {
+                return EmailCodeReAuthEndpoints<TUser>.Unavailable();
+            }
+
+            valid = outcome == EmailCodeReAuthVerifyStatus.Valid;
+        }
+        else if (!string.IsNullOrEmpty(request.CredentialJson))
         {
             var assertionResult = await signInManager.PerformPasskeyAssertionAsync(request.CredentialJson);
             if (!assertionResult.Succeeded || assertionResult.User is null)
@@ -146,7 +138,7 @@ internal static class ReAuthEndpoints<TUser>
         }
         else if (!string.IsNullOrEmpty(request.TwoFactorCode))
         {
-            if (!await userManager.GetTwoFactorEnabledAsync(user))
+            if (!factors.TwoFactorEnabled)
             {
                 return TypedResults.Unauthorized();
             }
@@ -159,7 +151,7 @@ internal static class ReAuthEndpoints<TUser>
         }
         else if (!string.IsNullOrEmpty(request.TwoFactorRecoveryCode))
         {
-            if (!await userManager.GetTwoFactorEnabledAsync(user))
+            if (!factors.TwoFactorEnabled)
             {
                 return TypedResults.Unauthorized();
             }
@@ -175,6 +167,13 @@ internal static class ReAuthEndpoints<TUser>
         }
         else if (!string.IsNullOrEmpty(request.EmailCode))
         {
+            // AnyFactor checks every single proof against the account, so the email code is refused here when the
+            // account has a stronger factor. StrongestAvailable already refused it in Decide.
+            if (!rules.AcceptedProofs(factors).Contains(ReAuthStepUpRules.EmailCodeProof))
+            {
+                return EmailCodeReAuthEndpoints<TUser>.Unavailable();
+            }
+
             var outcome = await EmailCodeReAuthEndpoints<TUser>.Verify(
                 context,
                 userManager,
@@ -212,6 +211,81 @@ internal static class ReAuthEndpoints<TUser>
 
         var reauthToken = tokenService.CreateToken(claims);
         return TypedResults.Ok(new ConfirmIdentityResponse { ReauthToken = reauthToken });
+    }
+
+    private static ReAuthProofKinds Presented(ConfirmIdentityRequest request)
+    {
+        var kinds = ReAuthProofKinds.None;
+        if (!string.IsNullOrEmpty(request.Password))
+        {
+            kinds |= ReAuthProofKinds.Password;
+        }
+
+        if (!string.IsNullOrEmpty(request.TwoFactorCode))
+        {
+            kinds |= ReAuthProofKinds.TwoFactorCode;
+        }
+
+        if (!string.IsNullOrEmpty(request.TwoFactorRecoveryCode))
+        {
+            kinds |= ReAuthProofKinds.TwoFactorRecoveryCode;
+        }
+
+        if (!string.IsNullOrEmpty(request.CredentialJson))
+        {
+            kinds |= ReAuthProofKinds.Passkey;
+        }
+
+        if (!string.IsNullOrEmpty(request.EmailCode))
+        {
+            kinds |= ReAuthProofKinds.EmailCode;
+        }
+
+        return kinds;
+    }
+
+    private static ProblemHttpResult ProofNotAccepted(IReadOnlyList<string> acceptedProofs)
+    {
+        return TypedResults.Problem(
+            title: ProofNotAcceptedTitle,
+            detail: "This account cannot confirm its identity with this proof. Send one of acceptedProofs.",
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?> { ["acceptedProofs"] = acceptedProofs.ToArray() });
+    }
+
+    /// <summary>
+    /// The <c>password+emailCode</c> fallback. Both must be right. The password is checked first, so a wrong password
+    /// does not spend the code. Lockout counts as for each proof alone, but a right password does not reset the count
+    /// until the code is right too, so knowing the password does not buy unlimited code guesses.
+    /// </summary>
+    private static async Task<EmailCodeReAuthVerifyStatus> VerifyPasswordAndEmailCodeAsync(
+        HttpContext context,
+        UserManager<TUser> userManager,
+        TUser user,
+        ConfirmIdentityRequest request)
+    {
+        if (!await userManager.CheckPasswordAsync(user, request.Password!))
+        {
+            if (userManager.SupportsUserLockout)
+            {
+                await userManager.AccessFailedAsync(user);
+            }
+
+            return EmailCodeReAuthVerifyStatus.Invalid;
+        }
+
+        var outcome = await EmailCodeReAuthEndpoints<TUser>.Verify(
+            context,
+            userManager,
+            user,
+            request.EmailCode!,
+            context.RequestAborted);
+        if (outcome == EmailCodeReAuthVerifyStatus.Valid && userManager.SupportsUserLockout)
+        {
+            await userManager.ResetAccessFailedCountAsync(user);
+        }
+
+        return outcome;
     }
 
     /// <summary>
