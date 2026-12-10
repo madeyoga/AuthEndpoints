@@ -23,7 +23,7 @@ public sealed class SignInCompletionContext
     public bool? UseSessionCookies { get; init; }
 
     /// <summary>
-    /// Password sign-in presented a valid authenticator or recovery code in this request.
+    /// Password sign-in, or the passkey two-factor step, presented a valid authenticator or recovery code in this request.
     /// Cookie and Identity bearer completers add an <c>amr</c> claim of <c>mfa</c> when this is set,
     /// and <c>pwd</c> otherwise (including a remembered two-factor client). Other methods get their own
     /// RFC 8176 values: passkey <c>pop</c> (plus <c>mfa</c> when user verification is required), email code
@@ -32,7 +32,7 @@ public sealed class SignInCompletionContext
     public bool UsedTwoFactor { get; init; }
 
     /// <summary>
-    /// Password sign-in with a valid authenticator code on a persistent application cookie.
+    /// Password sign-in, or the passkey two-factor step, with a valid authenticator code on a persistent application cookie.
     /// Honored by <see cref="SignInCompleters.Cookie"/> and <see cref="SignInCompleters.IdentityBearer"/>
     /// when the application cookie is the scheme being issued.
     /// </summary>

@@ -82,3 +82,20 @@ public enum ReAuthProofPolicy
     /// </summary>
     StrongestAvailable = 1,
 }
+
+/// <summary>
+/// Runtime settings for passkey sign-in (<c>POST /passkeys/login</c>).
+/// <c>AddPasskeys</c> sets it from <see cref="PasskeyFeatureOptions"/>. A composed host sets it with
+/// <c>services.Configure&lt;AuthEndpointsPasskeyOptions&gt;</c>.
+/// </summary>
+public sealed class AuthEndpointsPasskeyOptions
+{
+    /// <summary>
+    /// When true (default), passkey sign-in does not ask for two-factor authentication, even when the user has it on.
+    /// With user verification required (the Identity default), the passkey is already two factors.
+    /// When false, a user with two-factor authentication on gets <c>401 RequiresTwoFactor</c> with a
+    /// <c>twoFactorTicket</c>, and signs in by sending that ticket with an authenticator or recovery code.
+    /// Passkey registration is unchanged: a new account has no second factor yet.
+    /// </summary>
+    public bool SkipTwoFactor { get; set; } = true;
+}

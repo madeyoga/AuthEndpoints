@@ -45,6 +45,11 @@ var requireConfirmedAccount = IsTruthy(builder.Configuration["AE_REQUIRE_CONFIRM
 var confirmEmailRedirectUri = builder.Configuration["AE_CONFIRM_EMAIL_REDIRECT_URI"];
 var confirmEmailAllowedOrigins = SplitCommaSeparated(builder.Configuration["AE_CONFIRM_EMAIL_ALLOWED_ORIGINS"]);
 var dbPath = Path.Combine(Path.GetTempPath(), $"AuthEndpointsTests-{dbName}.sqlite");
+// AE_PASSKEY_SKIP_TWO_FACTOR=false makes passkey sign-in ask for 2FA. AE_PASSKEY_USER_VERIFICATION overrides
+// IdentityPasskeyOptions.UserVerificationRequirement (Identity's default is required).
+var passkeySkipTwoFactor = !string.Equals(
+    builder.Configuration["AE_PASSKEY_SKIP_TWO_FACTOR"], "false", StringComparison.OrdinalIgnoreCase);
+var passkeyUserVerification = builder.Configuration["AE_PASSKEY_USER_VERIFICATION"];
 
 builder.Services.AddDbContext<TestDbContext>(options =>
     options.UseSqlite($"Data Source={dbPath}"));
@@ -73,7 +78,11 @@ if (builderSession is { } session)
         .AddEntityFrameworkStores<TestDbContext>()
         .ConfigureIdentity(identity => ConfigureTestIdentity(identity, confirmed))
         .AddPassword()
-        .AddPasskeys(passkeys => passkeys.ServerDomain = "localhost");
+        .AddPasskeys(passkeys =>
+        {
+            passkeys.ServerDomain = "localhost";
+            passkeys.SkipTwoFactor = passkeySkipTwoFactor;
+        });
     if (emailCode)
     {
         auth.AddEmailCode(options => ConfigureEmailCode(options, emailCodeSignUp, emailCodeLink));
@@ -153,6 +162,17 @@ else
     }
     builder.Services.AddOptions<AuthEndpointsOptions>()
         .Configure(o => ApplyEmailConfirmation(o, confirmEmailRedirectUri, confirmEmailAllowedOrigins));
+}
+
+if (builderSession is null && !passkeySkipTwoFactor)
+{
+    builder.Services.Configure<AuthEndpointsPasskeyOptions>(passkeys => passkeys.SkipTwoFactor = false);
+}
+
+if (!string.IsNullOrWhiteSpace(passkeyUserVerification))
+{
+    builder.Services.Configure<IdentityPasskeyOptions>(passkeys =>
+        passkeys.UserVerificationRequirement = passkeyUserVerification);
 }
 
 ConfigureOpenTelemetry(builder);
