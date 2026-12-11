@@ -1,5 +1,6 @@
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.Identity;
+using AuthEndpoints.Passkey;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -54,7 +55,7 @@ internal readonly record struct ReAuthFactors(
             RecoveryCodesLeft: countRecoveryCodes && twoFactor && userManager.SupportsUserTwoFactorRecoveryCodes
                 ? await userManager.CountRecoveryCodesAsync(user)
                 : 0,
-            PasskeyCount: userManager.SupportsUserPasskey ? (await userManager.GetPasskeysAsync(user)).Count : 0,
+            PasskeyCount: await PasskeyStoreSupport.CountAsync(userManager, user),
             EmailCodeReady: await EmailCodeReAuthGate.HasUsableEmailAsync(services, userManager, user));
     }
 }
