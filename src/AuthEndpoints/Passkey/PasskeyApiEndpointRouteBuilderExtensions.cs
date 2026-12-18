@@ -637,6 +637,16 @@ public static class PasskeyApiEndpointRouteBuilderExtensions
                 $"{nameof(MapPasskeyEndpoints)} requires a user store with passkey support.");
         }
 
+        // Every passkey read outside these endpoints treats a schema below Version3 as "no passkeys"
+        // (PasskeyStoreSupport). Refuse to map them there, so no passkey can exist that those reads miss.
+        if (!PasskeyStoreSupport.IsAvailable(userManager))
+        {
+            throw new NotSupportedException(
+                $"{nameof(MapPasskeyEndpoints)} requires {nameof(StoreOptions)}.{nameof(StoreOptions.SchemaVersion)} " +
+                $"{nameof(IdentitySchemaVersions)}.{nameof(IdentitySchemaVersions.Version3)} or later. " +
+                $"Set it in {nameof(IdentityOptions)}.{nameof(IdentityOptions.Stores)}.");
+        }
+
         if (!userManager.SupportsUserEmail)
         {
             throw new NotSupportedException(
