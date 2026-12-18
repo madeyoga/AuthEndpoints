@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using AuthEndpoints.Passkey;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
@@ -674,7 +675,7 @@ internal static class IdentityApiEndpoints<TUser>
 
     private static async Task<bool> CanRemovePasswordAsync(UserManager<TUser> userManager, TUser user, IServiceProvider sp)
     {
-        var passkeyCount = userManager.SupportsUserPasskey ? (await userManager.GetPasskeysAsync(user)).Count : 0;
+        var passkeyCount = await PasskeyStoreSupport.CountAsync(userManager, user);
         var loginCount = userManager.SupportsUserLogin ? (await userManager.GetLoginsAsync(user)).Count : 0;
         var emailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user);
         return SignInMethodPolicy.CanRemove(

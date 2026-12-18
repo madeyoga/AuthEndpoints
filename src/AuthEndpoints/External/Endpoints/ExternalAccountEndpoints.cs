@@ -4,6 +4,7 @@ using AuthEndpoints.SignIn;
 using SignInMethod = AuthEndpoints.SignInMethod;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using AuthEndpoints.Passkey;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
@@ -199,7 +200,9 @@ internal static class ExternalAccountEndpoints<TUser>
             return Results.NotFound();
         }
 
-        var passkeyCount = await CountPasskeysAsync(userManager, identityOptions.Value, user);
+        var passkeyCount = PasskeyStoreSupport.IsAvailable(userManager, identityOptions.Value)
+            ? (await userManager.GetPasskeysAsync(user)).Count
+            : 0;
 
         var hasPassword = await userManager.HasPasswordAsync(user);
         var emailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user);
@@ -231,30 +234,6 @@ internal static class ExternalAccountEndpoints<TUser>
     }
 
     internal static string LinkCallbackEndpointName(string scheme) => $"ExternalLinkCallback-{scheme}";
-
-    /// <summary>
-    /// EF stores report passkey support while <see cref="StoreOptions.SchemaVersion"/> is still below
-    /// <see cref="IdentitySchemaVersions.Version3"/>, then <see cref="UserManager{TUser}.GetPasskeysAsync"/> throws.
-    /// Unlink treats that as zero passkeys so a host that has not opted into passkeys can still remove a login.
-    /// </summary>
-    private static async Task<int> CountPasskeysAsync(
-        UserManager<TUser> userManager,
-        IdentityOptions identityOptions,
-        TUser user)
-    {
-        if (!userManager.SupportsUserPasskey)
-        {
-            return 0;
-        }
-
-        var schema = identityOptions.Stores.SchemaVersion;
-        if (schema is null || schema < IdentitySchemaVersions.Version3)
-        {
-            return 0;
-        }
-
-        return (await userManager.GetPasskeysAsync(user)).Count;
-    }
 
     private static async Task<IResult> FailAsync(
         HttpContext httpContext,
