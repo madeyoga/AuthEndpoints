@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Security.Claims;
 using AuthEndpoints.External.OAuth;
 using AuthEndpoints.Identity;
 using AuthEndpoints.Jwt;
@@ -211,8 +210,7 @@ internal sealed class JwtSignInCompleter<TUser> : ISignInCompleter<TUser>
         }
 
         var claimsPrincipal = await _claimsFactory.CreateAsync(user);
-        var userId = claimsPrincipal.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new InvalidOperationException("User principal is missing NameIdentifier.");
+        var userId = SignInUserId.GetRequiredUserId(claimsPrincipal);
         var securityStamp = await _userManager.GetSecurityStampAsync(user);
         var session = JwtRefreshDelivery.Session(httpContext);
         var refreshToken = await _refreshTokenService.CreateAsync(userId, securityStamp, cancellationToken: cancellationToken);
@@ -244,8 +242,7 @@ internal sealed class JwtSignInCompleter<TUser> : ISignInCompleter<TUser>
         }
 
         var claimsPrincipal = await _claimsFactory.CreateAsync(user);
-        var userId = claimsPrincipal.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new InvalidOperationException("User principal is missing NameIdentifier.");
+        var userId = SignInUserId.GetRequiredUserId(claimsPrincipal);
         var securityStamp = await _userManager.GetSecurityStampAsync(user);
         var refreshToken = await _refreshTokenService.CreateAsync(userId, securityStamp, cancellationToken: cancellationToken);
         JwtRefreshDelivery.WriteCookie(httpContext, _refreshTokenCookieWriter, refreshToken, session);
