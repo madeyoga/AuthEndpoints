@@ -88,6 +88,29 @@ public class DocumentationContractTests
     }
 
     [Fact]
+    public void LandingSetupTotals_MatchRouteSnapshots()
+    {
+        var repo = FindRepoRoot();
+        var component = File.ReadAllText(Path.Combine(
+            repo, "Documentation", "app", "components", "content", "LandingSetup.vue"));
+        var snapshotDir = Path.Combine(repo, "tests", "AuthEndpoints.Tests", "PublicApi");
+
+        // Each setup reads "total: 18, // Cookie_Password", where the comment names the snapshot.
+        var totals = Regex.Matches(component, @"\btotal: (\d+),? // (\w+)");
+        Assert.Equal(Regex.Count(component, @"\btotal: \d"), totals.Count);
+        Assert.NotEmpty(totals);
+
+        var actual = totals.Select(match => $"{match.Groups[2].Value}: {match.Groups[1].Value}");
+        var expected = totals.Select(match =>
+        {
+            var name = match.Groups[2].Value;
+            var file = Path.Combine(snapshotDir, $"AuthEndpointsBuilderRouteTests.{name}.verified.txt");
+            return $"{name}: {ReadSnapshotRoutes(file, "/auth").Count}";
+        });
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
     public void UpgradeGuide_HasAMigrationStepForEveryShippingBreakingRow()
     {
         var guide = File.ReadAllText(Path.Combine(

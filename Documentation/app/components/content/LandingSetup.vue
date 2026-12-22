@@ -22,6 +22,7 @@ interface Setup {
   session: 'Cookie' | 'Jwt'
   // A few routes to show. The full sets are the AuthEndpointsBuilderRouteTests snapshots
   // (tests/AuthEndpoints.Tests/PublicApi/*.verified.txt); total is the route count there.
+  // DocumentationContractTests checks it against the snapshot named in the comment after total.
   routes: Route[]
   total: number
   note: string
@@ -45,7 +46,7 @@ const setups: Setup[] = [
       { method: 'POST', path: '/auth/resetPassword' },
       { method: 'POST', path: '/auth/manage/2fa' }
     ],
-    total: 16, // Cookie_Password
+    total: 18, // Cookie_Password
     note: 'An application cookie. Logout and account changes need a CSRF token.',
     to: '/guides/sign-in#sign-in-with-a-password-and-a-cookie'
   },
@@ -73,7 +74,7 @@ const setups: Setup[] = [
       { method: 'POST', path: '/auth/forgotPassword' },
       { method: 'POST', path: '/auth/manage/2fa' }
     ],
-    total: 18, // Jwt_Password
+    total: 20, // Jwt_Password
     note: 'A short-lived JWT. The refresh token rotates on every refresh, and reusing an old one revokes the whole family.',
     to: '/guides/sign-in#sign-in-with-a-password-and-a-jwt'
   },
@@ -96,7 +97,7 @@ const setups: Setup[] = [
       { method: 'POST', path: '/auth/login' },
       { method: 'POST', path: '/auth/logout' }
     ],
-    total: 26, // Cookie_PasswordPasskeys
+    total: 28, // Cookie_PasswordPasskeys
     note: 'Passwordless sign-up and sign-in with WebAuthn. Adding or removing a passkey asks for step-up first.',
     to: '/guides/sign-in#sign-in-with-a-passkey'
   },
@@ -115,7 +116,7 @@ const setups: Setup[] = [
       { method: 'GET', path: '/auth/manage/info' },
       { method: 'POST', path: '/auth/manage/2fa' }
     ],
-    total: 15, // Cookie_EmailCodeOnly
+    total: 17, // Cookie_EmailCodeOnly
     note: 'Sign in with a one-time code and no password. Sign-up by code stays off until you turn it on.',
     to: '/guides/email-code'
   }
