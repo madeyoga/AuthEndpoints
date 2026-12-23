@@ -1,0 +1,173 @@
+/* The landing page: one sign-in form, and the endpoints behind it. */
+.lp {
+  --lp-wall: #005a50;
+  --lp-on-wall: #eef7f4;
+  --lp-ground: #eef3f1;
+  --lp-band: #e1e9e6;
+  --lp-raise: #d3ddd9;
+  --lp-ink: #101b18;
+  --lp-soft: #4b5b56;
+  --lp-line: #101b1826;
+  --lp-yes: #006a5e;
+  --lp-no: #a5341b;
+  --lp-gutter: 1rem;
+  --lp-side: max(var(--lp-gutter), (100vw - var(--ui-container)) / 2 + var(--lp-gutter));
+
+  padding: clamp(70px, 11vh, 150px) var(--lp-side);
+  scroll-margin-top: var(--ui-header-height);
+  background: var(--lp-ground);
+  color: var(--lp-ink);
+  font: 1.125rem/1.5 'Familjen Grotesk', system-ui, sans-serif;
+}
+
+.dark .lp {
+  --lp-ground: #101514;
+  --lp-band: #18201e;
+  --lp-raise: #232d2a;
+  --lp-ink: #eef7f4;
+  --lp-soft: #a9bbb6;
+  --lp-line: #ffffff1c;
+  --lp-yes: #7fe3cf;
+  --lp-no: #ffab98;
+}
+
+@media (min-width: 640px) { .lp { --lp-gutter: 1.5rem } }
+@media (min-width: 1024px) { .lp { --lp-gutter: 2rem } }
+
+.lp.lp-band { background: var(--lp-band) }
+
+.lp.lp-wall {
+  --lp-ink: var(--lp-on-wall);
+  --lp-soft: var(--lp-on-wall);
+  --lp-raise: #00453d;
+  background: var(--lp-wall);
+}
+
+.lp :is(h1, h2) {
+  font-weight: 410;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.lp h2 { font-size: clamp(2.25rem, 4.6vw, 4.5rem) }
+.lp h3 { font-size: 1.4375rem; font-weight: 560; letter-spacing: -0.015em; line-height: 1.2 }
+.lp :is(code, pre) { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace }
+.lp :focus-visible { outline: 3px solid var(--lp-yes); outline-offset: 3px }
+.lp.lp-wall :focus-visible { outline-color: #7fe3cf }
+
+.lp-lead { max-width: 33em; margin-top: 18px; color: var(--lp-soft); text-wrap: pretty }
+.lp-link { text-decoration: underline; text-underline-offset: 0.2em; font-weight: 520 }
+.lp-link:hover { text-decoration-thickness: 2px }
+.lp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 34px clamp(30px, 5vw, 90px) }
+
+.lp-go {
+  display: inline-block;
+  padding: 14px 24px;
+  background: var(--lp-ink);
+  color: var(--lp-ground);
+  font-weight: 560;
+  clip-path: polygon(.65em 0, 100% 0, 100% calc(100% - .65em), calc(100% - .65em) 100%, 0 100%, 0 .65em);
+  transition: clip-path .23s cubic-bezier(.23, 1, .32, 1);
+}
+
+.lp-wall .lp-go { color: #08312c }
+.lp-go:hover { clip-path: polygon(0 0, calc(100% - .65em) 0, 100% .65em, 100% 100%, .65em 100%, 0 calc(100% - .65em)) }
+/* The clipped corners would cut an outline off. */
+.lp .lp-go:focus-visible { outline: 0; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 0.25em }
+
+.lp-pick { display: flex; flex-wrap: wrap; gap: 6px }
+
+.lp-pick button {
+  min-height: 46px;
+  padding: 10px 17px;
+  border-radius: 7px;
+  background: var(--lp-raise);
+  font-weight: 520;
+  cursor: pointer;
+}
+
+.lp-pick button:hover { background: color-mix(in srgb, var(--lp-raise), var(--lp-ink) 12%) }
+.lp-pick button[aria-pressed=true] { background: var(--lp-ink); color: var(--lp-ground) }
+.lp-wall .lp-pick button[aria-pressed=true] { color: #08312c }
+
+.lp-code {
+  padding: 24px 26px;
+  border-radius: 10px;
+  background: #101514;
+  color: #eef7f4;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+
+.dark .lp:not(.lp-wall) .lp-code { background: #0a0e0d }
+.lp-code :is(.lp-yes, .lp-string) { color: #7fe3cf }
+.lp-code .lp-no { color: #ffab98 }
+
+/* The sample form. It stays light in both color modes, because it stands for the visitor's own page. */
+.lp-form {
+  width: 400px;
+  max-width: 100%;
+  padding: 28px 28px 24px;
+  border-radius: 14px;
+  background: #f8faf9;
+  color: #17201e;
+  box-shadow: 0 2px 4px #0003, 0 34px 60px -18px #0008;
+  font-size: 1rem;
+  line-height: 1.35;
+  color-scheme: light;
+}
+
+.lp-form h3 { margin-bottom: 18px; font-size: 1.6875rem; font-weight: 600; letter-spacing: -0.02em }
+.lp-form label { display: block; margin-top: 13px; font-weight: 560 }
+
+.lp-form input {
+  display: block;
+  width: 100%;
+  height: 45px;
+  margin-top: 5px;
+  padding: 0 12px;
+  border: 1.5px solid #a5b3af;
+  border-radius: 7px;
+  background: #fff;
+  font-weight: 400;
+}
+
+.lp-form :is(.main, .alt, .ghost) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 45px;
+  margin-top: 8px;
+  border-radius: 7px;
+  font-weight: 560;
+}
+
+.lp-form button { cursor: pointer }
+.lp-form .main { margin-top: 18px; background: #007a6c; color: #fff; font-weight: 600 }
+.lp-form .alt { background: #dfe8e5 }
+.lp-form .ghost { border: 1.5px dashed #81918c; color: #55645f; font-weight: 520 }
+.lp-form button.main:hover { background: #005f54 }
+.lp-form button.alt:hover { background: #cbd9d5 }
+.lp-form .low { display: flex; justify-content: space-between; margin-top: 15px }
+.lp-form .low button { padding: 5px 0; color: #00655a; font-weight: 560; text-decoration: underline; text-underline-offset: 3px }
+.lp-form .msg { margin-top: 14px; padding: 10px 12px; border-radius: 7px; font-weight: 520 }
+.lp-form .bad { background: #fde3dc; color: #7d1f0c }
+.lp-form .ok { background: #d2f0e8; color: #004b42 }
+.lp .lp-form :focus-visible { outline-color: #007a6c }
+
+.lp table { width: 100%; border-collapse: collapse; font-size: 1.0625rem; text-align: left }
+.lp :is(th, td) { padding: 10px 14px 10px 0; vertical-align: top }
+.lp thead th { color: var(--lp-soft); font-weight: 560 }
+.lp tbody tr { border-top: 1px solid var(--lp-line) }
+
+@media (max-width: 1000px) {
+  .lp { font-size: 1.0625rem }
+  .lp-split { grid-template-columns: minmax(0, 1fr) }
+  .lp-code { padding: 18px; font-size: 0.875rem }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-go { transition: none }
+}
