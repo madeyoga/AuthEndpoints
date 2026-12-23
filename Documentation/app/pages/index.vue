@@ -38,3 +38,5 @@ useSoftwareJsonLd(version)
     :prose="false"
   />
 </template>
+
+<style src="~/assets/css/landing.css"></style>
