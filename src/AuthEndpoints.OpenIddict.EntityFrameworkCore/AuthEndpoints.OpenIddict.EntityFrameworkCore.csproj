@@ -31,7 +31,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\AuthEndpoints.OpenIddict\AuthEndpoints.OpenIddict.csproj" />
-    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.7.2" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
   </ItemGroup>
 
   <Import Project="..\AuthEndpoints.DependencyRange.targets" />
