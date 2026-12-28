@@ -1,11 +1,12 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.ReAuth;
 
-internal sealed class ReAuthTokenService
+internal sealed partial class ReAuthTokenService
 {
     private readonly IDataProtector _protector;
     private readonly TimeProvider _timeProvider;
@@ -31,7 +32,7 @@ internal sealed class ReAuthTokenService
             expires.ToUnixTimeSeconds(),
             claims.Select(c => new ReAuthClaim(c.Type, c.Value)).ToArray());
 
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, PayloadJson.Default.ReAuthTokenPayload);
         return Base64UrlEncode(_protector.Protect(bytes));
     }
 
@@ -43,7 +44,7 @@ internal sealed class ReAuthTokenService
         try
         {
             var bytes = _protector.Unprotect(Base64UrlDecode(token));
-            var payload = JsonSerializer.Deserialize<ReAuthTokenPayload>(bytes);
+            var payload = JsonSerializer.Deserialize(bytes, PayloadJson.Default.ReAuthTokenPayload);
             if (payload is null)
             {
                 return null;
@@ -85,4 +86,8 @@ internal sealed class ReAuthTokenService
 
     private sealed record ReAuthTokenPayload(long ExpiresUnix, ReAuthClaim[] Claims);
     private sealed record ReAuthClaim(string Type, string Value);
+
+    // Source-generated, so the token needs no reflection (Native AOT). Default options, as before.
+    [JsonSerializable(typeof(ReAuthTokenPayload))]
+    private sealed partial class PayloadJson : JsonSerializerContext;
 }

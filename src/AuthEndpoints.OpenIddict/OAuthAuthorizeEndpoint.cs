@@ -2,10 +2,10 @@ using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.OpenIddict;
 
@@ -14,8 +14,7 @@ namespace AuthEndpoints.OpenIddict;
 /// PKCE, and requested scopes when this runs (passthrough mode). This adds the resource and default-scope rules,
 /// sends signed-out users to the host login page, and stores a pending consent for the host consent page.
 /// </summary>
-internal static class OAuthAuthorizeEndpoint<TContext, TKey>
-    where TContext : DbContext
+internal static class OAuthAuthorizeEndpoint<TKey>
     where TKey : IEquatable<TKey>
 {
     private const int MaxStateLength = 2048;
@@ -26,13 +25,13 @@ internal static class OAuthAuthorizeEndpoint<TContext, TKey>
 
     public static async Task<IResult> HandleAsync(
         HttpContext http,
-        TContext db,
         IOpenIddictApplicationManager applications,
         IOAuthDeveloperAppGate developerApps,
         IOptions<OAuthServerOptions> options,
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
+        var requests = http.RequestServices.GetRequiredService<IOAuthRequestStore<TKey>>();
         var request = http.GetOpenIddictServerRequest();
         if (request is null || string.IsNullOrEmpty(request.ClientId) || string.IsNullOrEmpty(request.RedirectUri))
         {
@@ -111,7 +110,7 @@ internal static class OAuthAuthorizeEndpoint<TContext, TKey>
                 return Reject(OpenIddictConstants.Errors.InvalidRequest, "prompt=login and max_age are not supported.");
             }
 
-            if ((request.Nonce?.Length ?? 0) > OAuthRequestLimits.NonceLength)
+            if ((request.Nonce?.Length ?? 0) > OAuthStoreLimits.NonceLength)
             {
                 return Reject(OpenIddictConstants.Errors.InvalidRequest, "nonce is too long.");
             }
@@ -119,6 +118,14 @@ internal static class OAuthAuthorizeEndpoint<TContext, TKey>
 
         var result = await http.AuthenticateAsync(settings.AuthenticationScheme);
         var userId = result.Succeeded ? result.Principal?.FindFirst(settings.UserIdClaimType)?.Value : null;
+        // A session issued before the user's last security stamp change counts as signed out, even before the
+        // sign-in cookie's own stamp check would end it.
+        if (!string.IsNullOrEmpty(userId)
+            && !await OAuthSessionStamp.IsCurrentAsync(http.RequestServices, result.Principal, userId, cancellationToken))
+        {
+            userId = null;
+        }
+
         var promptNone = request.HasPromptValue(OpenIddictConstants.PromptValues.None);
         if (string.IsNullOrEmpty(userId))
         {
@@ -137,7 +144,7 @@ internal static class OAuthAuthorizeEndpoint<TContext, TKey>
             return Reject(OpenIddictConstants.Errors.ConsentRequired, "The user must approve this client.");
         }
 
-        if (!OAuthConsentService<TContext, TKey>.TryKey(userId, out var key))
+        if (!OAuthUserKeys<TKey>.TryParse(userId, out var key))
         {
             throw new InvalidOperationException(
                 $"The '{settings.UserIdClaimType}' claim is not a valid {typeof(TKey).Name} user id.");
@@ -168,8 +175,7 @@ internal static class OAuthAuthorizeEndpoint<TContext, TKey>
             CreatedAt = now,
             ExpiresAt = now + settings.ConsentLifetime,
         };
-        db.Set<OAuthRequest<TKey>>().Add(row);
-        await db.SaveChangesAsync(cancellationToken);
+        await requests.CreateAsync(row, cancellationToken);
         return Results.Redirect(QueryHelpers.AddQueryString(
             settings.ConsentUrl!, settings.ConsentRequestParameter, row.Id.ToString()));
     }

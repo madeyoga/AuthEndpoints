@@ -1,39 +1,38 @@
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.Jwt;
 
 /// <summary>
-/// Manages hashed refresh tokens with family-based reuse detection and an absolute family lifetime.
+/// Manages hashed refresh tokens with family-based reuse detection and an absolute family lifetime,
+/// over an <see cref="IRefreshTokenStore"/>.
 /// </summary>
-public class RefreshTokenService<TContext> : IRefreshTokenService
-    where TContext : DbContext
+internal sealed class RefreshTokenService : IRefreshTokenService
 {
-    private readonly TContext _db;
+    private readonly IRefreshTokenStore _store;
     private readonly TimeProvider _time;
-    private readonly JwtSessionOptions _session;
+    private readonly SimpleJwtOptions _session;
 
-    public RefreshTokenService(TContext db)
-        : this(db, TimeProvider.System, Options.Create(new JwtSessionOptions()))
+    public RefreshTokenService(IRefreshTokenStore store, TimeProvider time, IOptions<SimpleJwtOptions> sessionOptions)
     {
-    }
-
-    public RefreshTokenService(TContext db, TimeProvider time, IOptions<JwtSessionOptions> sessionOptions)
-    {
-        _db = db;
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(sessionOptions);
+        _store = store;
         _time = time;
         _session = sessionOptions.Value;
     }
 
-    public Task<RefreshToken?> GetRefreshTokenAsync(string rawToken)
+    public Task<RefreshToken?> GetRefreshTokenAsync(string rawToken, CancellationToken cancellationToken = default)
     {
-        var hash = HashToken(rawToken);
-        return _db.Set<RefreshToken>().Where(t => t.TokenHash == hash).FirstOrDefaultAsync();
+        return _store.FindByHashAsync(HashToken(rawToken), cancellationToken);
     }
 
-    public async Task<RefreshToken?> RotateAsync(RefreshToken refreshToken, string securityStamp)
+    public async Task<RefreshToken?> RotateAsync(
+        RefreshToken refreshToken,
+        string securityStamp,
+        CancellationToken cancellationToken = default)
     {
         var now = UtcNow;
         var absoluteExpiresAt = AsUtc(refreshToken.AbsoluteExpiresAt);
@@ -59,90 +58,49 @@ public class RefreshTokenService<TContext> : IRefreshTokenService
             UserId = refreshToken.UserId,
             ExpiresAt = expiresAt,
             AbsoluteExpiresAt = absoluteExpiresAt,
-            Token = rawToken
+            SessionId = refreshToken.SessionId,
         };
 
-        var lostRace = false;
-        await using (var transaction = await _db.Database.BeginTransactionAsync())
+        // Compare-and-swap: only one concurrent rotator can revoke a still-live token.
+        // The raw token is attached only after the store call, so a store never sees it.
+        // Not cancellable: a store that threw on an aborted request instead of returning false would skip the
+        // family revoke below, and leave the winner's family live after a lost race.
+        if (!await _store.TryRotateAsync(refreshToken.Id, successor, now, CancellationToken.None))
         {
-            // Compare-and-swap: only one concurrent rotator can revoke a still-live token.
-            var affected = await _db.Set<RefreshToken>()
-                .Where(t => t.Id == refreshToken.Id && t.RevokedAt == null)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(t => t.RevokedAt, now)
-                    .SetProperty(t => t.ReplacedByTokenId, successor.Id));
-
-            if (affected == 0)
-            {
-                await transaction.RollbackAsync();
-                lostRace = true;
-            }
-            else
-            {
-                // ExecuteUpdate bypasses the change tracker. Align (or detach) the presented
-                // entity so the upcoming SaveChanges cannot write RevokedAt=null back over the CAS.
-                refreshToken.RevokedAt = now;
-                refreshToken.ReplacedByTokenId = successor.Id;
-                var entry = _db.Entry(refreshToken);
-                if (entry.State != EntityState.Detached)
-                {
-                    entry.State = EntityState.Detached;
-                }
-
-                _db.Add(successor);
-                await _db.SaveChangesAsync();
-                await transaction.CommitAsync();
-            }
-        }
-
-        if (lostRace)
-        {
-            // The winner has committed its successor. Reuse of this token revokes the family,
+            // The winner has stored its successor. Reuse of this token revokes the family,
             // including that successor, so parallel refreshes sign every client out.
-            await RevokeFamilyAsync(refreshToken.FamilyId);
+            // Not cancellable: an aborted request must not skip reuse detection.
+            await RevokeFamilyAsync(refreshToken.FamilyId, CancellationToken.None);
             return null;
         }
 
+        successor.Token = rawToken;
+        refreshToken.RevokedAt = now;
+        refreshToken.ReplacedByTokenId = successor.Id;
         return successor;
     }
 
-    public Task RevokeAsync(RefreshToken refreshToken)
-    {
-        refreshToken.RevokedAt = UtcNow;
-        _db.Update(refreshToken);
-        return _db.SaveChangesAsync();
-    }
-
-    public async Task RevokeFamilyAsync(string familyId)
+    public async Task RevokeAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
     {
         var now = UtcNow;
-        // ExecuteUpdate does not touch the change tracker. Detach this family's tracked rows
-        // so a later SaveChanges cannot write RevokedAt = null back over the update.
-        foreach (var entry in _db.ChangeTracker.Entries<RefreshToken>().ToList())
-        {
-            if (!string.Equals(entry.Entity.FamilyId, familyId, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (entry.Entity.RevokedAt == null)
-            {
-                entry.Entity.RevokedAt = now;
-            }
-
-            entry.State = EntityState.Detached;
-        }
-
-        await _db.Set<RefreshToken>()
-            .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.RevokedAt, now));
+        await _store.RevokeAsync(refreshToken.Id, now, cancellationToken);
+        refreshToken.RevokedAt ??= now;
     }
 
-    public async Task<RefreshToken> CreateAsync(string userId, string securityStamp, string? familyId = null)
+    public Task RevokeFamilyAsync(string familyId, CancellationToken cancellationToken = default)
+    {
+        return _store.RevokeFamilyAsync(familyId, UtcNow, cancellationToken);
+    }
+
+    public async Task<RefreshToken> CreateAsync(
+        string userId,
+        string securityStamp,
+        string? familyId = null,
+        CancellationToken cancellationToken = default)
     {
         var now = UtcNow;
         var rawToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
-        var absoluteExpiresAt = await ResolveAbsoluteExpiresAtAsync(familyId, now);
+        var absoluteExpiresAt = await ResolveAbsoluteExpiresAtAsync(familyId, now, cancellationToken);
         var expiresAt = now.Add(_session.RefreshTokenLifetime);
         if (expiresAt > absoluteExpiresAt)
         {
@@ -157,11 +115,10 @@ public class RefreshTokenService<TContext> : IRefreshTokenService
             UserId = userId,
             ExpiresAt = expiresAt,
             AbsoluteExpiresAt = absoluteExpiresAt,
-            Token = rawToken
         };
 
-        _db.Add(newRefreshToken);
-        await _db.SaveChangesAsync();
+        await _store.CreateAsync(newRefreshToken, cancellationToken);
+        newRefreshToken.Token = rawToken;
         return newRefreshToken;
     }
 
@@ -179,20 +136,15 @@ public class RefreshTokenService<TContext> : IRefreshTokenService
         return Convert.ToHexString(bytes);
     }
 
-    private async Task<DateTime> ResolveAbsoluteExpiresAtAsync(string? familyId, DateTime now)
+    private async Task<DateTime> ResolveAbsoluteExpiresAtAsync(string? familyId, DateTime now, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(familyId))
         {
             return now.Add(_session.AbsoluteLifetime);
         }
 
-        var existing = await _db.Set<RefreshToken>()
-            .AsNoTracking()
-            .Where(t => t.FamilyId == familyId)
-            .Select(t => (DateTime?)t.AbsoluteExpiresAt)
-            .FirstOrDefaultAsync();
-
         // Joining a family must not start a new absolute window.
+        var existing = await _store.FindFamilyAbsoluteExpiresAtAsync(familyId, cancellationToken);
         return existing is { } found ? AsUtc(found) : now.Add(_session.AbsoluteLifetime);
     }
 

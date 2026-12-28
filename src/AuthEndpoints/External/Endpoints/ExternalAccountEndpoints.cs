@@ -1,16 +1,19 @@
+using System.Security.Claims;
 using AuthEndpoints.EmailCode;
 using AuthEndpoints.SignIn;
 using SignInMethod = AuthEndpoints.SignInMethod;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using AuthEndpoints.Passkey;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.External.OAuth;
 
-public static class ExternalAccountEndpoints<TUser>
+internal static class ExternalAccountEndpoints<TUser>
     where TUser : class, new()
 {
     /// <summary>
@@ -33,16 +36,19 @@ public static class ExternalAccountEndpoints<TUser>
         return Results.Ok(items);
     }
 
-    public static async Task<IResult> ListLogins(UserManager<TUser> userManager, HttpContext httpContext)
+    // Keep a parameter besides HttpContext: a method taking only HttpContext binds to MapGet(string, RequestDelegate),
+    // which ignores the returned result.
+    public static async Task<IResult> ListLogins(ClaimsPrincipal principal, HttpContext httpContext)
     {
-        var user = await userManager.GetUserAsync(httpContext.User);
+        var userManager = httpContext.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var user = await userManager.GetUserAsync(principal);
         if (user is null)
         {
             return Results.Unauthorized();
         }
 
         var logins = await userManager.GetLoginsAsync(user);
-        return Results.Ok(logins.Select(l => new ExternalLoginListItem(l.LoginProvider, l.ProviderKey, l.ProviderDisplayName)));
+        return Results.Ok(logins.Select(l => new ExternalLoginListItem(l.LoginProvider, l.ProviderKey, l.ProviderDisplayName)).ToList());
     }
 
     public static async Task<IResult> StartLink(
@@ -174,11 +180,11 @@ public static class ExternalAccountEndpoints<TUser>
     public static async Task<IResult> RemoveLogin(
         [FromRoute] string loginProvider,
         [FromRoute] string providerKey,
-        UserManager<TUser> userManager,
-        SignInManager<TUser> signInManager,
         IOptions<IdentityOptions> identityOptions,
         HttpContext httpContext)
     {
+        var userManager = httpContext.RequestServices.GetRequiredService<UserManager<TUser>>();
+        var signInManager = httpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
         var user = await userManager.GetUserAsync(httpContext.User);
         if (user is null)
         {
@@ -194,7 +200,9 @@ public static class ExternalAccountEndpoints<TUser>
             return Results.NotFound();
         }
 
-        var passkeyCount = await CountPasskeysAsync(userManager, identityOptions.Value, user);
+        var passkeyCount = PasskeyStoreSupport.IsAvailable(userManager, identityOptions.Value)
+            ? (await userManager.GetPasskeysAsync(user)).Count
+            : 0;
 
         var hasPassword = await userManager.HasPasswordAsync(user);
         var emailConfirmed = userManager.SupportsUserEmail && await userManager.IsEmailConfirmedAsync(user);
@@ -226,30 +234,6 @@ public static class ExternalAccountEndpoints<TUser>
     }
 
     internal static string LinkCallbackEndpointName(string scheme) => $"ExternalLinkCallback-{scheme}";
-
-    /// <summary>
-    /// EF stores report passkey support while <see cref="StoreOptions.SchemaVersion"/> is still below
-    /// <see cref="IdentitySchemaVersions.Version3"/>, then <see cref="UserManager{TUser}.GetPasskeysAsync"/> throws.
-    /// Unlink treats that as zero passkeys so a host that has not opted into passkeys can still remove a login.
-    /// </summary>
-    private static async Task<int> CountPasskeysAsync(
-        UserManager<TUser> userManager,
-        IdentityOptions identityOptions,
-        TUser user)
-    {
-        if (!userManager.SupportsUserPasskey)
-        {
-            return 0;
-        }
-
-        var schema = identityOptions.Stores.SchemaVersion;
-        if (schema is null || schema < IdentitySchemaVersions.Version3)
-        {
-            return 0;
-        }
-
-        return (await userManager.GetPasskeysAsync(user)).Count;
-    }
 
     private static async Task<IResult> FailAsync(
         HttpContext httpContext,

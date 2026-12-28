@@ -60,7 +60,7 @@ internal static class OAuthIdentityClaims
             // RFC 8176: amr is a JSON array, even with one value.
             var claim = new Claim(
                 OAuthAuthenticationMethods.ClaimType,
-                JsonSerializer.Serialize(methods),
+                JsonSerializer.Serialize(methods, OAuthJsonContext.Default.StringArray),
                 Microsoft.IdentityModel.JsonWebTokens.JsonClaimValueTypes.JsonArray);
             ((ClaimsIdentity)principal.Identity!).AddClaim(claim);
             IdentityTokenOnly(principal, OAuthAuthenticationMethods.ClaimType);

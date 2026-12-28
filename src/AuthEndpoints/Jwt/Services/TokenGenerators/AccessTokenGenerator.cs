@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.Jwt;
 
-public class AccessTokenGenerator : IAccessTokenGenerator
+internal sealed class AccessTokenGenerator : IAccessTokenGenerator
 {
     private readonly JwtSecurityTokenHandler _tokenHandler;
     private readonly SimpleJwtOptions _options;

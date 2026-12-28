@@ -5,100 +5,21 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.Jwt;
 
-public class JwtEndpoints<TUser>
+internal static class JwtEndpoints<TUser>
     where TUser : class, new()
 {
-    public static async Task<IResult> Create(
-        [FromBody] SimpleJwtLoginRequest request,
-        IAuthenticator<TUser> authenticator,
-        UserManager<TUser> userManager,
-        IUserClaimsPrincipalFactory<TUser> claimsFactory,
-        IAccessTokenGenerator accessTokenGenerator,
-        IRefreshTokenService refreshTokenService,
-        RefreshTokenCookieWriter refreshTokenCookieWriter,
-        HttpContext context)
-    {
-        if (string.IsNullOrEmpty(request.Email) || string.IsNullOrEmpty(request.Password))
-        {
-            return Results.BadRequest(new
-            {
-                error = "invalid_request",
-                error_description = "The request is missing a required body username or password"
-            });
-        }
-
-        var authenticationResult = await authenticator.AuthenticateAsync(request.Email, request.Password);
-        var user = authenticationResult.User;
-
-        if (user == null)
-        {
-            return Results.Problem(
-                detail: "Invalid credentials.",
-                statusCode: StatusCodes.Status401Unauthorized);
-        }
-
-        if (await userManager.GetTwoFactorEnabledAsync(user))
-        {
-            if (!string.IsNullOrEmpty(request.TwoFactorCode))
-            {
-                bool validToken = await userManager.VerifyTwoFactorTokenAsync(
-                    user,
-                    userManager.Options.Tokens.AuthenticatorTokenProvider,
-                    request.TwoFactorCode);
-                if (!validToken)
-                {
-                    return Results.Problem("Invalid two factor code.", statusCode: StatusCodes.Status401Unauthorized);
-                }
-            }
-            else if (!string.IsNullOrEmpty(request.TwoFactorRecoveryCode))
-            {
-                var result = await userManager.RedeemTwoFactorRecoveryCodeAsync(user, request.TwoFactorRecoveryCode);
-                if (!result.Succeeded)
-                {
-                    return Results.Problem(result.Errors.First().Description, statusCode: StatusCodes.Status401Unauthorized);
-                }
-            }
-            else
-            {
-                return Results.Problem(
-                    detail: "Two-factor authentication is required.",
-                    statusCode: StatusCodes.Status401Unauthorized,
-                    extensions: new Dictionary<string, object?>
-                    {
-                        ["requiresTwoFactor"] = true
-                    });
-            }
-        }
-
-        var claimsPrincipal = await claimsFactory.CreateAsync(user);
-        var userId = claimsPrincipal.FindFirstValue(ClaimTypes.NameIdentifier)!;
-        var securityStamp = await userManager.GetSecurityStampAsync(user);
-
-        var response = new SimpleJwtTokenResponse
-        {
-            AccessToken = accessTokenGenerator.GenerateAccessToken(claimsPrincipal),
-            TokenType = "Bearer",
-        };
-
-        var session = JwtRefreshDelivery.Session(context);
-        var refreshToken = await refreshTokenService.CreateAsync(userId, securityStamp);
-        JwtRefreshDelivery.WriteCookie(context, refreshTokenCookieWriter, refreshToken, session);
-        JwtRefreshDelivery.ApplyBody(response, refreshToken, session);
-
-        return Results.Ok(response);
-    }
-
     public static async Task<IResult> Refresh(
         HttpContext context,
         IRefreshTokenService refreshTokenService,
         IAccessTokenGenerator tokenGenerator,
-        IUserClaimsPrincipalFactory<TUser> claimsFactory,
-        UserManager<TUser> userManager,
         RefreshTokenCookieWriter refreshTokenCookieWriter)
     {
+        var claimsFactory = context.RequestServices.GetRequiredService<IUserClaimsPrincipalFactory<TUser>>();
+        var userManager = context.RequestServices.GetRequiredService<UserManager<TUser>>();
         var session = JwtRefreshDelivery.Session(context);
         var presented = await JwtRefreshDelivery.ReadPresentedTokenAsync(context, session);
         if (presented.UnsupportedMediaType)
@@ -115,7 +36,7 @@ public class JwtEndpoints<TUser>
                     : "Missing refresh token cookie."));
         }
 
-        var refreshToken = await refreshTokenService.GetRefreshTokenAsync(refreshTokenValue);
+        var refreshToken = await refreshTokenService.GetRefreshTokenAsync(refreshTokenValue, context.RequestAborted);
 
         if (refreshToken == null)
         {
@@ -155,7 +76,7 @@ public class JwtEndpoints<TUser>
             return InvalidRefresh(context, refreshTokenCookieWriter, session);
         }
 
-        var newRefreshToken = await refreshTokenService.RotateAsync(refreshToken, currentStamp);
+        var newRefreshToken = await refreshTokenService.RotateAsync(refreshToken, currentStamp, context.RequestAborted);
         if (newRefreshToken is null)
         {
             // Lost the rotation race (the family is revoked) or the token expired between checks.
@@ -176,10 +97,7 @@ public class JwtEndpoints<TUser>
             });
         }
 
-        return Results.Ok(new
-        {
-            AccessToken = accessToken,
-        });
+        return Results.Ok(new SimpleJwtAccessTokenResponse(accessToken));
     }
 
     /// <summary>
@@ -200,7 +118,7 @@ public class JwtEndpoints<TUser>
         var refreshTokenValue = presented.Value;
         if (!string.IsNullOrEmpty(refreshTokenValue))
         {
-            var refreshToken = await refreshTokenService.GetRefreshTokenAsync(refreshTokenValue);
+            var refreshToken = await refreshTokenService.GetRefreshTokenAsync(refreshTokenValue, context.RequestAborted);
             if (refreshToken != null)
             {
                 await refreshTokenService.RevokeFamilyAsync(refreshToken.FamilyId);
@@ -214,7 +132,7 @@ public class JwtEndpoints<TUser>
     private static IResult InvalidRefresh(
         HttpContext context,
         RefreshTokenCookieWriter refreshTokenCookieWriter,
-        JwtSessionOptions session,
+        SimpleJwtOptions session,
         string message = "Invalid refresh token. Token may be expired or revoked by the server.")
     {
         JwtRefreshDelivery.DeleteCookie(context, refreshTokenCookieWriter, session);

@@ -1,77 +1,23 @@
-using AuthEndpoints.EmailCode;
-using AuthEndpoints.Jwt;
-using Microsoft.AspNetCore.Identity;
-
 namespace AuthEndpoints;
 
 /// <summary>
-/// Options for the opinionated <c>AddAuthEndpoints</c> / <c>UseAuthEndpoints</c> / <c>MapAuthEndpoints</c> facade.
+/// Runtime settings shared by every AuthEndpoints route.
+/// <c>AddAuthEndpoints</c> configures it. A host that composes building blocks sets it with
+/// <c>services.Configure&lt;AuthEndpointsOptions&gt;</c>.
 /// </summary>
 public sealed class AuthEndpointsOptions
 {
-    /// <summary>
-    /// Route prefix for Identity management plus the configured sign-in stack.
-    /// Default: <c>/identity</c>.
-    /// </summary>
-    public string IdentityPath { get; set; } = "/identity";
+    /// <summary>SPA redirect after browser <c>GET</c> confirm-email.</summary>
+    public EmailConfirmationOptions EmailConfirmation { get; set; } = new();
 
     /// <summary>
-    /// Sign-in module mapped under <see cref="IdentityPath"/>.
-    /// Default: <see cref="AuthEndpointsSignIn.Cookie"/>.
-    /// Pass <see cref="AuthEndpointsSignIn.IdentityBearer"/> to
-    /// <c>AddAuthEndpoints</c> to map Identity bearer login instead of cookie login.
-    /// </summary>
-    public AuthEndpointsSignIn SignIn { get; set; } = AuthEndpointsSignIn.Cookie;
-
-    /// <summary>Route prefix for passkey endpoints. Default: <c>/account</c>.</summary>
-    public string PasskeyPath { get; set; } = "/account";
-
-    /// <summary>When true, Identity requires a confirmed account before sign-in. Default: <c>true</c>.</summary>
-    public bool RequireConfirmedAccount { get; set; } = true;
-
-    public AuthEndpointsPasskeyOptions Passkeys { get; set; } = new();
-
-    /// <summary>SPA redirect after browser GET confirm-email.</summary>
-    public AuthEndpointsEmailConfirmationOptions EmailConfirmation { get; set; } = new();
-
-    /// <summary>Optional JWT settings. Disabled by default; enable for facade JWT mapping.</summary>
-    public AuthEndpointsJwtOptions Jwt { get; set; } = new();
-
-    /// <summary>Optional emailed-code sign-in. Disabled by default.</summary>
-    public AuthEndpointsEmailCodeOptions EmailCode { get; set; } = new();
-
-    /// <summary>
-    /// Step-up ReAuth cookie and <c>reauthToken</c> lifetime.
-    /// Default: 5 minutes, non-persistent, no sliding expiration.
-    /// </summary>
-    public AuthEndpointsReAuthOptions ReAuth { get; } = new();
-
-    /// <summary>Optional Identity options customization applied after secure defaults.</summary>
-    public Action<IdentityOptions>? ConfigureIdentity { get; set; }
-
-    /// <summary>Optional passkey options customization applied after <see cref="AuthEndpointsPasskeyOptions.ServerDomain"/>.</summary>
-    public Action<IdentityPasskeyOptions>? ConfigurePasskeys { get; set; }
-
-    /// <summary>
-    /// When true (default), Production hosts must register a real <c>IEmailSender&lt;TUser&gt;</c>
+    /// When true (default), <c>AddAuthEndpoints</c> requires a real <c>IEmailSender&lt;TUser&gt;</c> in Production
     /// (not the Identity no-op). Development is not checked.
     /// </summary>
     public bool RequireEmailSenderInProduction { get; set; } = true;
 }
 
-public sealed class AuthEndpointsPasskeyOptions
-{
-    /// <summary>When false, passkey DI and mapping are skipped. Default: <c>true</c>.</summary>
-    public bool Enabled { get; set; } = true;
-
-    /// <summary>
-    /// WebAuthn relying-party domain (e.g. <c>example.com</c>).
-    /// Required in Production when <see cref="Enabled"/> is true.
-    /// </summary>
-    public string? ServerDomain { get; set; }
-}
-
-public sealed class AuthEndpointsEmailConfirmationOptions
+public sealed class EmailConfirmationOptions
 {
     /// <summary>
     /// Frontend URI after <c>GET</c> confirm-email (absolute <c>https://</c>, or a rooted path).
@@ -86,29 +32,11 @@ public sealed class AuthEndpointsEmailConfirmationOptions
     public IList<string> AllowedRedirectOrigins { get; set; } = new List<string>();
 }
 
-public sealed class AuthEndpointsJwtOptions
-{
-    /// <summary>When true, registers and maps JWT endpoints. Default: <c>false</c>.</summary>
-    public bool Enabled { get; set; }
-
-    /// <summary>Route prefix for JWT endpoints. Default: <c>/auth</c>.</summary>
-    public string Path { get; set; } = "/auth";
-
-    public Action<SimpleJwtOptions>? Configure { get; set; }
-}
-
-public sealed class AuthEndpointsEmailCodeOptions
-{
-    /// <summary>When true, registers and maps email-code sign-in. Default: <c>false</c>.</summary>
-    public bool Enabled { get; set; }
-
-    public Action<EmailCodeOptions>? Configure { get; set; }
-}
-
 /// <summary>
-/// Lifetime for the ReAuth cookie and header <c>reauthToken</c>.
-/// Both use this value for the same confirm. The cookie is not persistent
+/// Step-up (ReAuth) settings: the proof lifetime and which proofs <c>confirmIdentity</c> accepts.
+/// The cookie and header <c>reauthToken</c> use <see cref="Lifetime"/> for the same confirm. The cookie is not persistent
 /// and does not slide. Valid range: 1 minute through 60 minutes.
+/// Set it with <c>services.Configure&lt;AuthEndpointsReAuthOptions&gt;</c>.
 /// </summary>
 public sealed class AuthEndpointsReAuthOptions
 {
@@ -118,4 +46,56 @@ public sealed class AuthEndpointsReAuthOptions
     /// ticket <c>ExpiresUtc</c>, and <c>reauthToken</c> expiry.
     /// </summary>
     public TimeSpan Lifetime { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Which proofs <c>POST /confirmIdentity</c> accepts. Default: <see cref="ReAuthProofPolicy.AnyFactor"/> in 5.x.
+    /// The next major version changes the default to <see cref="ReAuthProofPolicy.StrongestAvailable"/>.
+    /// <c>GET /manage/authMethods</c> lists the accepted proofs in <c>acceptedProofs</c> under either policy.
+    /// </summary>
+    public ReAuthProofPolicy ProofPolicy { get; set; } = ReAuthProofPolicy.AnyFactor;
+
+    /// <summary>
+    /// Under <see cref="ReAuthProofPolicy.StrongestAvailable"/>, lets a passkey account without two-factor
+    /// authentication confirm with its password plus an emailed step-up code in one request, for a user who lost the
+    /// passkey device. Default: <see langword="true"/>. Treated as <see langword="false"/> when email-code send is not
+    /// registered (<c>AddEmailCodeSendEndpoints</c>, <c>AddEmailCodeEndpoints</c>, or <c>.AddEmailCode()</c>).
+    /// Has no effect under <see cref="ReAuthProofPolicy.AnyFactor"/>, which accepts the password alone.
+    /// </summary>
+    public bool AllowEmailCodeFallbacks { get; set; } = true;
+}
+
+/// <summary>Which proofs <c>POST /confirmIdentity</c> accepts. See <see cref="AuthEndpointsReAuthOptions.ProofPolicy"/>.</summary>
+public enum ReAuthProofPolicy
+{
+    /// <summary>
+    /// Any one proof the account has: password, authenticator code, recovery code, passkey, or email code.
+    /// The 5.x behavior. A password alone confirms an account that also has 2FA or a passkey.
+    /// </summary>
+    AnyFactor = 0,
+
+    /// <summary>
+    /// The strongest factor the account has. With a passkey or 2FA: the passkey (with user verification) or an
+    /// authenticator code; a password alone and a recovery code are refused with <c>400 ProofNotAccepted</c>.
+    /// A passkey account without 2FA may also send its password plus an emailed code
+    /// (<see cref="AuthEndpointsReAuthOptions.AllowEmailCodeFallbacks"/>). Without either: the password, or the
+    /// emailed code when the account has no password.
+    /// </summary>
+    StrongestAvailable = 1,
+}
+
+/// <summary>
+/// Runtime settings for passkey sign-in (<c>POST /passkeys/login</c>).
+/// <c>AddPasskeys</c> sets it from <see cref="PasskeyFeatureOptions"/>. A composed host sets it with
+/// <c>services.Configure&lt;AuthEndpointsPasskeyOptions&gt;</c>.
+/// </summary>
+public sealed class AuthEndpointsPasskeyOptions
+{
+    /// <summary>
+    /// When true (default), passkey sign-in does not ask for two-factor authentication, even when the user has it on.
+    /// With user verification required (the Identity default), the passkey is already two factors.
+    /// When false, a user with two-factor authentication on gets <c>401 RequiresTwoFactor</c> with a
+    /// <c>twoFactorTicket</c>, and signs in by sending that ticket with an authenticator or recovery code.
+    /// Passkey registration is unchanged: a new account has no second factor yet.
+    /// </summary>
+    public bool SkipTwoFactor { get; set; } = true;
 }

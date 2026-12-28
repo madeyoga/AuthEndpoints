@@ -41,17 +41,17 @@ public class DocumentationContractTests
         ["MapBearerAuthEndpoints"] = ("PerSessionSharedRouteTests.MapBearerAuthEndpoints_Matches341RouteTable.verified.txt", "/identity"),
         ["MapJwtAuthEndpoints"] = ("PerSessionSharedRouteTests.MapJwtAuthEndpoints_Matches341RouteTable.verified.txt", "/auth"),
         ["MapPasskeyEndpoints"] = ("PerSessionSharedRouteTests.MapPasskeyEndpoints_Matches341RouteTable.verified.txt", "/account"),
-        ["MapPasswordAuthCookie"] = ("PasswordAuthRouteTests.Cookie_PasskeysOff.verified.txt", "/auth"),
-        ["MapPasswordAuthCookiePasskeys"] = ("PasswordAuthRouteTests.Cookie_PasskeysOn.verified.txt", "/auth"),
-        ["MapPasswordAuthJwt"] = ("PasswordAuthRouteTests.Jwt_PasskeysOff.verified.txt", "/auth"),
-        ["MapPasswordAuthJwtPasskeys"] = ("PasswordAuthRouteTests.Jwt_PasskeysOn.verified.txt", "/auth"),
+        ["MapAuthEndpointsCookie"] = ("AuthEndpointsBuilderRouteTests.Cookie_Password.verified.txt", "/auth"),
+        ["MapAuthEndpointsCookiePasskeys"] = ("AuthEndpointsBuilderRouteTests.Cookie_PasswordPasskeys.verified.txt", "/auth"),
+        ["MapAuthEndpointsJwt"] = ("AuthEndpointsBuilderRouteTests.Jwt_Password.verified.txt", "/auth"),
+        ["MapAuthEndpointsJwtPasskeys"] = ("AuthEndpointsBuilderRouteTests.Jwt_PasswordPasskeys.verified.txt", "/auth"),
     };
 
     [Fact]
     public void CompositionTable_MatchesRouteSnapshots()
     {
         var repo = FindRepoRoot();
-        var table = File.ReadAllText(Path.Combine(repo, "Documentation", "content", "4.modules", "03.composition.md"));
+        var table = File.ReadAllText(Path.Combine(repo, "Documentation", "content", "4.modules", "02.composition.md"));
         var rows = ParseCompositionRows(table);
         Assert.NotEmpty(rows);
 
@@ -94,8 +94,8 @@ public class DocumentationContractTests
             FindRepoRoot(),
             "Documentation",
             "content",
-            "1.getting-started",
-            "8.upgrading-to-4.md"));
+            "6.upgrade",
+            "2.to-4.md"));
 
         Assert.Contains(
             "This page lists every breaking change from 3.4.1 to 4.0.0 and its migration.",
@@ -201,9 +201,13 @@ public class DocumentationContractTests
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.CSharp13);
         var usings = CSharpSyntaxTree.ParseText(WebSdkGlobalUsings, parseOptions);
 
-        var guide = Path.Combine(docs, "content", "1.getting-started", "8.upgrading-to-4.md");
+        var guide = Path.Combine(docs, "content", "6.upgrade", "2.to-4.md");
         var guideSamples = ExtractFences(guide, "cs").ToList();
         Assert.Equal(3, guideSamples.Count);
+
+        var guide5 = Path.Combine(docs, "content", "6.upgrade", "1.to-5.md");
+        var guide5Samples = ExtractFences(guide5, "cs").ToList();
+        Assert.Equal(4, guide5Samples.Count);
 
         var failures = new List<string>();
         for (var index = 0; index < recipes.Count; index++)
@@ -219,6 +223,18 @@ public class DocumentationContractTests
                 guide,
                 index,
                 WrapGuideSample(guideSamples[index]),
+                usings,
+                parseOptions,
+                references);
+        }
+
+        for (var index = 0; index < guide5Samples.Count; index++)
+        {
+            CollectCompileErrors(
+                failures,
+                guide5,
+                index,
+                WrapGuideSample(guide5Samples[index]),
                 usings,
                 parseOptions,
                 references);
@@ -257,16 +273,22 @@ public class DocumentationContractTests
 
     private static string WrapGuideSample(string snippet)
     {
-        var usesBuilder = snippet.Contains("builder.", StringComparison.Ordinal);
-        var usesApp = snippet.Contains("app.", StringComparison.Ordinal);
-        Assert.False(usesBuilder && usesApp, "A guide sample uses both builder and app.");
-
-        var services = usesBuilder ? snippet : string.Empty;
-        var maps = usesApp ? snippet : string.Empty;
+        // A sample may register services and then map: split it at the first line that starts with "app.".
+        var split = Regex.Match(snippet, @"^app\.", RegexOptions.Multiline);
+        var services = split.Success ? snippet[..split.Index] : snippet;
+        var maps = split.Success ? snippet[split.Index..] : string.Empty;
+        Assert.DoesNotContain("builder.", maps, StringComparison.Ordinal);
+        if (!services.Contains("builder.", StringComparison.Ordinal))
+        {
+            maps = services + maps;
+            services = string.Empty;
+        }
         return $$"""
             using AuthEndpoints;
             using AuthEndpoints.External.OAuth;
+            using AuthEndpoints.Identity;
             using AuthEndpoints.Jwt;
+            using AuthEndpoints.Passkey;
             using Microsoft.AspNetCore.Identity;
             using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
             using Microsoft.EntityFrameworkCore;

@@ -1,9 +1,9 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+﻿using System.Diagnostics.CodeAnalysis;
+using System.IdentityModel.Tokens.Jwt;
 using AuthEndpoints.Identity;
 using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -15,14 +15,13 @@ internal sealed class JwtEndpointsModule;
 
 public static class ServiceCollectionExtensions
 {
-    private static SimpleJwtBuilder AddSimpleJwtCore<TUser, TContext>(this IServiceCollection services, SimpleJwtOptions options)
+    private static IServiceCollection AddSimpleJwtCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services, SimpleJwtOptions options)
         where TUser : class
-        where TContext : DbContext
     {
         services.AddModule<JwtEndpointsModule>();
         SignInCompleterRegistry.AddJwtCompleter(services);
 
-        var identityUserType = TypeHelper.FindGenericBaseType(typeof(TUser), typeof(IdentityUser<>))
+        _ = TypeHelper.FindGenericBaseType(typeof(TUser), typeof(IdentityUser<>))
             ?? throw TypeHelper.NotIdentityUser(typeof(TUser));
 
         services.AddSingleton(Options.Create(options));
@@ -35,49 +34,42 @@ public static class ServiceCollectionExtensions
                 o.SigningOptions = options.SigningOptions;
                 o.TokenValidationParameters = options.TokenValidationParameters;
                 o.RefreshTokenTransport = options.RefreshTokenTransport;
+                o.RefreshTokenLifetime = options.RefreshTokenLifetime;
+                o.AbsoluteLifetime = options.AbsoluteLifetime;
             })
             .ValidateOnStart();
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IValidateOptions<SimpleJwtOptions>, SimpleJwtOptionsValidator>());
 
         services.TryAddSingleton(TimeProvider.System);
-        // Cookie is the property default. Copying it would wipe a Configure<JwtSessionOptions>
-        // registered before AddJwtEndpoints. A non-default value is the caller's choice and wins
-        // over that earlier configure. A Configure registered after AddJwtEndpoints still runs later.
-        var jwtSession = services.AddOptions<JwtSessionOptions>().ValidateOnStart();
-        if (options.RefreshTokenTransport != RefreshTokenTransport.Cookie)
-        {
-            jwtSession.Configure(session => session.RefreshTokenTransport = options.RefreshTokenTransport);
-        }
-        services.TryAddEnumerable(
-            ServiceDescriptor.Singleton<IValidateOptions<JwtSessionOptions>, JwtSessionOptionsValidator>());
 
-        services.TryAddScoped<IAuthenticator<TUser>, DefaultAuthenticator<TUser>>();
         services.TryAddScoped<IAccessTokenGenerator, AccessTokenGenerator>();
-        services.TryAddScoped<IRefreshTokenService, RefreshTokenService<TContext>>();
+        services.TryAddScoped<IRefreshTokenService, RefreshTokenService>();
         services.TryAddScoped<RefreshTokenCookieWriter>();
-        services.TryAddScoped<IdentityErrorDescriber>();
         services.TryAddScoped<JwtSecurityTokenHandler>();
 
         services.AddIdentityEndpointRateLimiting();
-        services.AddAccountSecurityEmailSender();
+        services.AddAccountSecurityNotifier();
 
-        return new SimpleJwtBuilder(identityUserType, typeof(TUser), services, options);
+        return services;
     }
 
-    public static SimpleJwtBuilder AddJwtEndpoints<TUser, TContext>(this IServiceCollection services)
+    /// <summary>Adds the JWT session with default options. The signing key must still be set: prefer the overload with a callback.</summary>
+    public static IServiceCollection AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(this IServiceCollection services)
         where TUser : class
-        where TContext : DbContext
     {
-        return services.AddJwtEndpoints<TUser, TContext>(o => { }, o => { });
+        return services.AddJwtEndpoints<TUser>(o => { }, o => { });
     }
 
-    public static SimpleJwtBuilder AddJwtEndpoints<TUser, TContext>(
+    /// <summary>
+    /// Adds the JWT session: <c>POST /create</c>, refresh, verify and logout, JWT bearer validation, and the refresh-token service.
+    /// To change how access tokens are made, register your own <see cref="IAccessTokenGenerator"/> after this call.
+    /// </summary>
+    public static IServiceCollection AddJwtEndpoints<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TUser>(
         this IServiceCollection services,
         Action<SimpleJwtOptions> setup,
         Action<JwtBearerOptions>? jwtSetup = null)
         where TUser : class
-        where TContext : DbContext
     {
         var sjOptions = new SimpleJwtOptions();
         setup(sjOptions);
@@ -104,6 +96,6 @@ public static class ServiceCollectionExtensions
                 jwtSetup?.Invoke(options);
             });
 
-        return AddSimpleJwtCore<TUser, TContext>(services, sjOptions);
+        return AddSimpleJwtCore<TUser>(services, sjOptions);
     }
 }

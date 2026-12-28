@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.External.OAuth;
 
-public static class ExternalAuthEndpoints<TUser>
+internal static class ExternalAuthEndpoints<TUser>
     where TUser : class, new()
 {
     public static IResult Login(
@@ -40,7 +40,6 @@ public static class ExternalAuthEndpoints<TUser>
         [FromQuery] string? error,
         [FromQuery] string? error_description,
         ExternalLoginService<TUser> loginService,
-        IExternalLoginCompleter<TUser> completer,
         IOptions<ExternalAuthOptions> options,
         HttpContext httpContext,
         CancellationToken cancellationToken)
@@ -76,7 +75,6 @@ public static class ExternalAuthEndpoints<TUser>
                 provision.Info!,
                 returnUrl,
                 provision.Created,
-                completer,
                 cancellationToken);
         }
         catch

@@ -1,6 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
+using AuthEndpoints.ReAuth;
 using AuthEndpoints.SignIn;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AuthEndpoints.Identity;
@@ -8,100 +9,65 @@ namespace AuthEndpoints.Identity;
 public static class AuthEndpointsIdentityServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers Identity API endpoints, EF stores, default token providers, authorization, and antiforgery.
-    /// <see cref="SignInOptions.RequireConfirmedAccount"/> defaults to <see langword="true"/> and
-    /// <see cref="StoreOptions.SchemaVersion"/> defaults to <see cref="IdentitySchemaVersions.Version3"/>.
+    /// Registers Identity API endpoints, default token providers, authorization, and antiforgery. It registers no stores:
+    /// add them to the returned builder, for example Identity's <c>AddEntityFrameworkStores&lt;TContext&gt;()</c>, or
+    /// register your own <c>IUserStore&lt;TUser&gt;</c>.
+    /// <see cref="SignInOptions.RequireConfirmedAccount"/> and <see cref="UserOptions.RequireUniqueEmail"/> default to
+    /// <see langword="true"/>, and <see cref="StoreOptions.SchemaVersion"/> defaults to <see cref="IdentitySchemaVersions.Version3"/>.
     /// The <paramref name="configure"/> callback runs after those defaults.
     /// A later call for the same <typeparamref name="TUser"/> applies <paramref name="configure"/> through
     /// options configuration and does not reset <see cref="SignInOptions.RequireConfirmedAccount"/>.
     /// </summary>
-    public static IdentityBuilder AddAuthEndpointsIdentity<TUser, TContext>(
+    public static IdentityBuilder AddAuthEndpointsIdentity<TUser>(
         this IServiceCollection services,
         Action<IdentityOptions>? configure = null)
         where TUser : class, new()
-        where TContext : DbContext
-    {
-        return AddAuthEndpointsIdentity<TUser, TContext>(services, configure, addRoles: null, roleType: null);
-    }
-
-    internal static IdentityBuilder AddAuthEndpointsIdentity<TUser, TContext>(
-        this IServiceCollection services,
-        Action<IdentityOptions>? configure,
-        Func<IdentityBuilder, IdentityBuilder>? addRoles,
-        Type? roleType)
-        where TUser : class, new()
-        where TContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(services);
 
         if (services.Any(descriptor => descriptor.ServiceType == typeof(AuthEndpointsIdentityMarker<TUser>)))
         {
-            ApplyLaterIdentityCall<TUser, TContext>(services, configure, addRoles, roleType);
-            return roleType is null
-                ? new IdentityBuilder(typeof(TUser), services)
-                : new IdentityBuilder(typeof(TUser), roleType, services);
+            if (configure is not null)
+            {
+                services.Configure(configure);
+            }
+
+            return ExistingBuilder(typeof(TUser), services);
         }
 
         services.AddSingleton<AuthEndpointsIdentityMarker<TUser>>();
+        ReAuthUserType.Add<TUser>(services);
         SignInCompleterRegistry.AddIdentityCompleters(services);
 
         var identityBuilder = services.AddIdentityApiEndpoints<TUser>(identity =>
         {
             identity.SignIn.RequireConfirmedAccount = true;
+            // The email is the sign-in name and the recovery address, so no two accounts may share it.
+            identity.User.RequireUniqueEmail = true;
             identity.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
             configure?.Invoke(identity);
         });
 
-        if (addRoles is not null)
-        {
-            identityBuilder = addRoles(identityBuilder);
-        }
-
-        identityBuilder = identityBuilder
-            .AddEntityFrameworkStores<TContext>()
-            .AddDefaultTokenProviders();
-
+        identityBuilder.AddDefaultTokenProviders();
         services.AddAuthEndpointsAuthorizationAndAntiforgery();
         return identityBuilder;
     }
 
-    private static void ApplyLaterIdentityCall<TUser, TContext>(
-        IServiceCollection services,
-        Action<IdentityOptions>? configure,
-        Func<IdentityBuilder, IdentityBuilder>? addRoles,
-        Type? roleType)
-        where TUser : class
-        where TContext : DbContext
+    // A repeated call returns a builder for what is already registered, with the role type of the RoleManager<TRole>
+    // there, if any.
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2062",
+        Justification = "The role type comes from a RoleManager<TRole> registration made through IdentityBuilder.AddRoles<TRole>, which keeps TRole's public constructors.")]
+    private static IdentityBuilder ExistingBuilder(Type userType, IServiceCollection services)
     {
-        if (configure is not null)
-        {
-            services.Configure(configure);
-        }
-
-        if (roleType is null)
-        {
-            return;
-        }
-
-        var registered = services
+        var roleType = services
             .Select(descriptor => descriptor.ServiceType)
-            .FirstOrDefault(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(RoleManager<>));
-        if (registered is not null)
-        {
-            var registeredRole = registered.GetGenericArguments()[0];
-            if (registeredRole == roleType)
-            {
-                return;
-            }
-
-            throw new InvalidOperationException(
-                $"RoleManager<{registeredRole.Name}> is already registered. A later AddAuthEndpoints call requested RoleManager<{roleType.Name}>.");
-        }
-
-        var builder = addRoles is null
-            ? new IdentityBuilder(typeof(TUser), roleType, services)
-            : addRoles(new IdentityBuilder(typeof(TUser), services));
-        builder.AddEntityFrameworkStores<TContext>();
+            .FirstOrDefault(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(RoleManager<>))
+            ?.GetGenericArguments()[0];
+        return roleType is null
+            ? new IdentityBuilder(userType, services)
+            : new IdentityBuilder(userType, roleType, services);
     }
 }
 

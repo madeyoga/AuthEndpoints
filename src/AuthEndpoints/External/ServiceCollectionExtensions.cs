@@ -31,13 +31,13 @@ public static class ServiceCollectionExtensions
             ServiceDescriptor.Singleton<IValidateOptions<ExternalAuthOptions>, ExternalAuthOptionsValidator>());
 
         services.TryAddScoped<ExternalLoginService<TUser>>();
-        services.TryAddScoped<IExternalLoginCompleter<TUser>, CookieExternalLoginCompleter<TUser>>();
         SignInCompleterRegistry.AddIdentityCompleters(services);
 
         services.AddLoginRateLimiting();
         services.AddAccountAbuseRateLimiting();
         services.AddConfirmIdentityRateLimiting();
         services.AddReAuthScheme();
+        ReAuthUserType.Add<TUser>(services);
 
         services.AddAuthentication();
 

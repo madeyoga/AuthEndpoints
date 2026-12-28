@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Security.Claims;
 using AuthEndpoints.External.OAuth;
 using AuthEndpoints.Identity;
 using AuthEndpoints.Jwt;
@@ -35,10 +34,10 @@ internal sealed class CookieSignInCompleter<TUser> : ISignInCompleter<TUser>
 
         if (context.Method == SignInMethod.External)
         {
-            return await CompleteExternalAsync(httpContext, user, context);
+            return await CompleteExternalAsync(httpContext, user, context, cancellationToken);
         }
 
-        // LoginCookie: persistent only when useSessionCookies=false. useCookies is ignored.
+        // Persistent only when useSessionCookies=false. useCookies is ignored.
         var isPersistent = context.UseSessionCookies == false;
         _signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
         if (context.RememberTwoFactorClient)
@@ -60,23 +59,23 @@ internal sealed class CookieSignInCompleter<TUser> : ISignInCompleter<TUser>
     }
 
     private Task SignInAsync(TUser user, SignInCompletionContext context, bool isPersistent)
-    {
-        if (context.Method == SignInMethod.Password)
-        {
-            var amr = context.UsedTwoFactor ? "mfa" : "pwd";
-            return _signInManager.SignInWithClaimsAsync(user, isPersistent, [new Claim("amr", amr)]);
-        }
+        => _signInManager.SignInWithClaimsAsync(
+            user,
+            isPersistent,
+            AuthenticationMethodReferences.For(context, _signInManager.Context.RequestServices.GetService<IOptions<IdentityPasskeyOptions>>()));
 
-        return _signInManager.SignInAsync(user, isPersistent);
-    }
-
-    private async Task<IResult> CompleteExternalAsync(HttpContext httpContext, TUser user, SignInCompletionContext context)
+    private async Task<IResult> CompleteExternalAsync(
+        HttpContext httpContext,
+        TUser user,
+        SignInCompletionContext context,
+        CancellationToken cancellationToken)
     {
         var options = httpContext.RequestServices.GetService<IOptions<ExternalAuthOptions>>()?.Value;
+        var amr = AuthenticationMethodReferences.For(context, passkeyOptions: null);
         if (options is null)
         {
             _signInManager.AuthenticationScheme = IdentityConstants.ApplicationScheme;
-            await _signInManager.SignInAsync(user, isPersistent: context.UseSessionCookies == false);
+            await _signInManager.SignInWithClaimsAsync(user, isPersistent: context.UseSessionCookies == false, amr);
         }
         else
         {
@@ -85,7 +84,7 @@ internal sealed class CookieSignInCompleter<TUser> : ISignInCompleter<TUser>
                 _signInManager.AuthenticationScheme = options.SignInScheme;
             }
 
-            await _signInManager.SignInAsync(user, isPersistent: options.IsPersistent);
+            await _signInManager.SignInWithClaimsAsync(user, isPersistent: options.IsPersistent, amr);
         }
 
         await httpContext.SignOutAsync(IdentityConstants.ExternalScheme);
@@ -161,15 +160,10 @@ internal sealed class IdentityBearerSignInCompleter<TUser> : ISignInCompleter<TU
     }
 
     private Task SignInAsync(TUser user, SignInCompletionContext context, bool isPersistent)
-    {
-        if (context.Method == SignInMethod.Password)
-        {
-            var amr = context.UsedTwoFactor ? "mfa" : "pwd";
-            return _signInManager.SignInWithClaimsAsync(user, isPersistent, [new Claim("amr", amr)]);
-        }
-
-        return _signInManager.SignInAsync(user, isPersistent);
-    }
+        => _signInManager.SignInWithClaimsAsync(
+            user,
+            isPersistent,
+            AuthenticationMethodReferences.For(context, _signInManager.Context.RequestServices.GetService<IOptions<IdentityPasskeyOptions>>()));
 }
 
 internal sealed class JwtSignInCompleter<TUser> : ISignInCompleter<TUser>
@@ -212,15 +206,14 @@ internal sealed class JwtSignInCompleter<TUser> : ISignInCompleter<TUser>
 
         if (context.Method == SignInMethod.External)
         {
-            return await CompleteExternalAsync(httpContext, user, context);
+            return await CompleteExternalAsync(httpContext, user, context, cancellationToken);
         }
 
         var claimsPrincipal = await _claimsFactory.CreateAsync(user);
-        var userId = claimsPrincipal.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new InvalidOperationException("User principal is missing NameIdentifier.");
+        var userId = SignInUserId.GetRequiredUserId(claimsPrincipal);
         var securityStamp = await _userManager.GetSecurityStampAsync(user);
         var session = JwtRefreshDelivery.Session(httpContext);
-        var refreshToken = await _refreshTokenService.CreateAsync(userId, securityStamp);
+        var refreshToken = await _refreshTokenService.CreateAsync(userId, securityStamp, cancellationToken: cancellationToken);
         JwtRefreshDelivery.WriteCookie(httpContext, _refreshTokenCookieWriter, refreshToken, session);
 
         var response = new SimpleJwtTokenResponse
@@ -234,21 +227,24 @@ internal sealed class JwtSignInCompleter<TUser> : ISignInCompleter<TUser>
         return Results.Ok(response);
     }
 
-    private async Task<IResult> CompleteExternalAsync(HttpContext httpContext, TUser user, SignInCompletionContext context)
+    private async Task<IResult> CompleteExternalAsync(
+        HttpContext httpContext,
+        TUser user,
+        SignInCompletionContext context,
+        CancellationToken cancellationToken)
     {
         var session = JwtRefreshDelivery.Session(httpContext);
         if (JwtRefreshDelivery.IsBody(session))
         {
             // Redirects cannot carry the refresh token. Refuse before CreateAsync so a body
             // session never stores a token the browser will not receive.
-            throw new InvalidOperationException(JwtExternalBodyTransportValidator.Message);
+            throw new InvalidOperationException(JwtExternalBodyTransport.Message);
         }
 
         var claimsPrincipal = await _claimsFactory.CreateAsync(user);
-        var userId = claimsPrincipal.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new InvalidOperationException("User principal is missing NameIdentifier.");
+        var userId = SignInUserId.GetRequiredUserId(claimsPrincipal);
         var securityStamp = await _userManager.GetSecurityStampAsync(user);
-        var refreshToken = await _refreshTokenService.CreateAsync(userId, securityStamp);
+        var refreshToken = await _refreshTokenService.CreateAsync(userId, securityStamp, cancellationToken: cancellationToken);
         JwtRefreshDelivery.WriteCookie(httpContext, _refreshTokenCookieWriter, refreshToken, session);
         await httpContext.SignOutAsync(IdentityConstants.ExternalScheme);
         return Results.Redirect(ExternalSignInRedirect.Url(httpContext, context.ReturnUrl));

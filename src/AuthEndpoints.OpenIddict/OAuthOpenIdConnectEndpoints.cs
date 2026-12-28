@@ -161,5 +161,5 @@ internal static class OAuthEndSessionEndpoint
 
     /// <summary>An error shown to the user. Never redirected: the client or its redirect could not be trusted.</summary>
     private static IResult Reject(string error, string description)
-        => Results.Json(new OAuthProtocolError(error, description), statusCode: StatusCodes.Status400BadRequest);
+        => Results.Json(new OAuthProtocolError(error, description), OAuthJsonContext.Default.OAuthProtocolError, statusCode: StatusCodes.Status400BadRequest);
 }

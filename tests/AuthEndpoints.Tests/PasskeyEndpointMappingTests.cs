@@ -39,6 +39,21 @@ public class PasskeyEndpointMappingTests
         Assert.Contains(nameof(PasskeyApiEndpointRouteBuilderExtensions.MapPasskeyEndpoints), ex.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MapPasskeyEndpoints_BelowSchemaVersion3_ThrowsNotSupported()
+    {
+        using var app = CreateApp(services =>
+        {
+            services.Configure<IdentityOptions>(o => o.Stores.SchemaVersion = IdentitySchemaVersions.Version2);
+        });
+
+        var ex = Assert.Throws<NotSupportedException>(
+            () => app.MapGroup("/account").MapPasskeyEndpoints<TestAppUser>());
+
+        Assert.Contains(nameof(IdentitySchemaVersions.Version3), ex.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(PasskeyApiEndpointRouteBuilderExtensions.MapPasskeyEndpoints), ex.Message, StringComparison.Ordinal);
+    }
+
     private static WebApplication CreateApp(Action<IServiceCollection>? configureServices = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions

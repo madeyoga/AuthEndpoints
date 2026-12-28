@@ -67,12 +67,48 @@ public class OAuthFlowTests : IClassFixture<OAuthFlowTests.Host>
         var created = await client.PostAsJsonAsync("/test/user", new { email = "link@example.com", password = "Passw0rd", emailConfirmed = true });
         var body = await created.Content.ReadFromJsonAsync<IdBody>();
         await client.PostAsync("/test/signin?email=link@example.com", null);
+        await client.PostAsync("/test/reauth", null);
 
         var start = await client.GetAsync("/auth/external/link/Fake");
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
 
         var challenge = await client.GetFromJsonAsync<ChallengeBody>("/test/challenge");
         Assert.Equal(body!.Id, challenge!.Xsrf);
+    }
+
+    [Fact]
+    public async Task Link_start_requires_reauth_and_issues_no_challenge_without_it()
+    {
+        var client = CreateClient();
+        await client.PostAsJsonAsync("/test/user", new { email = "link-noreauth@example.com", password = "Passw0rd", emailConfirmed = true });
+        await client.PostAsync("/test/signin?email=link-noreauth@example.com", null);
+        _factory.Services.GetRequiredService<CapturedChallenge>().Properties = null;
+
+        var start = await client.GetAsync("/auth/external/link/Fake");
+
+        Assert.Equal(HttpStatusCode.Forbidden, start.StatusCode);
+        Assert.Null(_factory.Services.GetRequiredService<CapturedChallenge>().Properties);
+    }
+
+    [Fact]
+    public async Task Cross_site_navigation_to_link_start_is_refused_without_step_up()
+    {
+        var client = CreateClient();
+        await client.PostAsJsonAsync("/test/user", new { email = "link-xsite@example.com", password = "Passw0rd", emailConfirmed = true });
+        await client.PostAsync("/test/signin?email=link-xsite@example.com", null);
+        _factory.Services.GetRequiredService<CapturedChallenge>().Properties = null;
+
+        // A forced top-level navigation from another site carries the session cookie (SameSite=Lax) but neither the
+        // SameSite=Strict ReAuth cookie nor the X-AuthEndpoints-Reauth header.
+        var request = new HttpRequestMessage(HttpMethod.Get, "/auth/external/link/Fake");
+        request.Headers.Remove("Origin");
+        request.Headers.TryAddWithoutValidation("Origin", "https://attacker.invalid");
+        request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+        request.Headers.TryAddWithoutValidation("Sec-Fetch-Mode", "navigate");
+        var start = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, start.StatusCode);
+        Assert.Null(_factory.Services.GetRequiredService<CapturedChallenge>().Properties);
     }
 
     [Fact]

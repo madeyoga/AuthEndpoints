@@ -16,7 +16,7 @@ AuthEndpoints is an authentication library for ASP.NET Core Identity that gives 
 
 - Cookie sessions for browser apps, and JWT bearer sessions with refresh for token clients
 - Two-factor authentication, passkeys (WebAuthn), and email-code sign-in
-- Account lifecycle: register, confirm email, reset password, manage account, and step-up ReAuth
+- Account lifecycle: register, confirm email, reset password, manage account, and step-up ReAuth that can ask for the strongest factor the account has
 - Hardening: rate limits, antiforgery, lockout-aware login, and refresh-token reuse detection
 - GitHub and Google sign-in. See [External OAuth](https://authendpoints.harten.id/modules/external-oauth/)
 
@@ -28,31 +28,32 @@ The route-by-route comparison is in [AuthEndpoints compared with MapIdentityApi]
 
 ## Getting started
 
-Requires .NET 10, ASP.NET Core Identity, and EF Core.
+Requires .NET 10 and ASP.NET Core Identity. `AuthEndpoints.EntityFrameworkCore` stores users and sign-in data with EF Core; other storage can implement the store interfaces instead.
 
 ```bash
 dotnet add package AuthEndpoints
+dotnet add package AuthEndpoints.EntityFrameworkCore
 ```
 
 ```cs
 builder.Services.AddDbContext<AppDbContext>(/* your provider */);
 
-builder.Services.AddPasswordAuth<AppUser, AppDbContext>(o =>
-{
-    o.Passkeys.ServerDomain = "example.com"; // omit to leave passkeys off
-});
+builder.Services.AddAuthEndpoints<AppUser>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddPassword()
+    .AddPasskeys(p => p.ServerDomain = "example.com"); // omit to leave passkeys off
 
 builder.Services.AddTransient<IEmailSender<AppUser>, MyEmailSender>();
 
 var app = builder.Build();
 
 app.UseAuthEndpoints();
-app.MapPasswordAuth<AppUser>();
+app.MapAuthEndpoints<AppUser>("/auth", AuthEndpointsSession.Cookie);
 
 app.Run();
 ```
 
-This maps register, login, logout, email confirmation, password reset, ReAuth, and account management (`/auth/manage/info`, `/auth/manage/2fa`, `/auth/manage/password`) under `/auth`, plus passkeys under `/auth/passkeys` when `ServerDomain` is set; see the [endpoint reference](https://authendpoints.harten.id/modules/endpoints) for every route.
+This maps register, login, logout, email confirmation, password reset, ReAuth, and account management (`/auth/manage/info`, `/auth/manage/2fa`, `POST` and `DELETE /auth/manage/password`) under `/auth`, plus passkeys under `/auth/passkeys` with `.AddPasskeys()`; see the [endpoint reference](https://authendpoints.harten.id/modules/endpoints) for every route.
 
 ## Documentation
 

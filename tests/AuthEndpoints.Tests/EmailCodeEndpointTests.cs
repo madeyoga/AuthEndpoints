@@ -1,3 +1,4 @@
+using AuthEndpoints.SignIn;
 ﻿using System.Net;
 using System.Net.Http.Json;
 using System.Reflection;
@@ -211,18 +212,16 @@ public partial class EmailCodeEndpointTests
     }
 
     [Fact]
-    public async Task Facade_DisabledOmitsRoutes_EnabledMapsBothUnderIdentityPath()
+    public async Task Builder_WithoutAddEmailCode_OmitsRoutes_WithItMapsBothUnderPath()
     {
-        Assert.False(new AuthEndpointsOptions().EmailCode.Enabled);
-
-        await using (var disabled = await StartFacadeAsync(enabled: false))
+        await using (var disabled = await StartBuilderAsync(emailCode: false))
         {
             using var client = disabled.GetTestClient();
             Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/identity/emailCode/send", new { email = "a@x.com" })).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/identity/emailCode/verify", new { email = "a@x.com", code = "000000" })).StatusCode);
         }
 
-        await using (var enabled = await StartFacadeAsync(enabled: true, identityPath: "/accounts"))
+        await using (var enabled = await StartBuilderAsync(emailCode: true, path: "/accounts"))
         {
             using var client = enabled.GetTestClient();
             var send = await client.PostAsJsonAsync("/accounts/emailCode/send", new { email = "not-an-email" });
@@ -496,7 +495,7 @@ public partial class EmailCodeEndpointTests
             using (var scope = host.App.Services.CreateScope())
             {
                 var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
-                var store = scope.ServiceProvider.GetRequiredService<IEmailCodeStore>();
+                var store = scope.ServiceProvider.GetRequiredService<EmailCodeService>();
                 var user = await userManager.FindByEmailAsync(email);
                 var issued = await store.IssueAsync(
                     email,
@@ -545,7 +544,7 @@ public partial class EmailCodeEndpointTests
             off.Clock.Advance(TimeSpan.FromSeconds(61));
             using (var scope = off.App.Services.CreateScope())
             {
-                var store = scope.ServiceProvider.GetRequiredService<IEmailCodeStore>();
+                var store = scope.ServiceProvider.GetRequiredService<EmailCodeService>();
                 var issued = await store.IssueAsync(email, null, null, EmailCodeRowPurpose.SignIn);
                 Assert.False(issued.Suppressed);
                 code = issued.Code;
@@ -616,6 +615,52 @@ public partial class EmailCodeEndpointTests
         Assert.Equal(knownId, await UserIdAsync(on.App, known));
         Assert.True(await HasPasswordAsync(on.App, known));
         Assert.Equal(1, await CountUsersAsync(on.App, known));
+    }
+
+    [Fact]
+    public async Task AllowSignUp_CodeSentToOneAddress_DoesNotCreateAnAccountForAnotherThatNormalizesTheSame()
+    {
+        await using var host = await EmailCodeHost.StartAsync(options => options.AllowSignUp = true);
+        // U+017F (long s) upper-cases to 'S': a different mailbox whose normalized email equals the ASCII one.
+        var local = $"s{Guid.NewGuid():N}";
+        var ascii = $"{local}@test.local";
+        var variant = $"\u017F{local[1..]}@test.local";
+
+        await PostAsync(host.Client, "/identity/emailCode/send", new { email = variant });
+        var code = MailFor(host.Mail, variant).Body;
+
+        var verify = await PostAsync(host.Client, "/identity/emailCode/verify", new { email = ascii, code });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, verify.StatusCode);
+        Assert.Equal(0, await CountUsersAsync(host.App, ascii));
+    }
+
+    [Fact]
+    public async Task AllowSignUp_CodeSentToOneAddress_DoesNotSignInAnAccountRegisteredUnderAVariant()
+    {
+        await using var host = await EmailCodeHost.StartAsync(options => options.AllowSignUp = true);
+        var id = Guid.NewGuid().ToString("N")[..8];
+        // Final sigma and sigma upper-case to the same letter.
+        var sentTo = $"victim{id}@\u03B2\u03B9\u03BF\u03C2.test";
+        var registered = $"victim{id}@\u03B2\u03B9\u03BF\u03C3.test";
+
+        await PostAsync(host.Client, "/identity/emailCode/send", new { email = sentTo });
+        var code = MailFor(host.Mail, sentTo).Body;
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            userManager.Options.User.AllowedUserNameCharacters = string.Empty;
+            var created = await userManager.CreateAsync(
+                new TestAppUser { UserName = registered, Email = registered, EmailConfirmed = true },
+                TestHelpers.DefaultPassword);
+            Assert.True(created.Succeeded, string.Join("; ", created.Errors.Select(error => error.Description)));
+        }
+
+        foreach (var email in new[] { registered, sentTo })
+        {
+            var verify = await PostAsync(host.Client, "/identity/emailCode/verify", new { email, code });
+            Assert.Equal(HttpStatusCode.Unauthorized, verify.StatusCode);
+        }
     }
 
     [Fact]
@@ -1172,10 +1217,7 @@ public partial class EmailCodeEndpointTests
         var loaded = new Barrier(21);
         await using var host = await EmailCodeHost.StartAsync(
             options => options.MaxAttempts = maxAttempts,
-            configureServices: services => services.AddScoped<IEmailCodeStore>(sp => new GatedEmailCodeStore(
-                CreateStore(sp),
-                counter,
-                loaded)),
+            configureServices: services => AddGatedEmailCodes(services, counter, loaded),
             useRateLimiter: false);
         var email = UniqueEmail("cap-race");
         await SeedAsync(host.App, email);
@@ -1252,7 +1294,7 @@ public partial class EmailCodeEndpointTests
     {
         var loaded = new Barrier(2);
         await using var host = await EmailCodeHost.StartAsync(configureServices: services =>
-            services.AddScoped<IEmailCodeStore>(sp => new GatedEmailCodeStore(CreateStore(sp), new CompareCounter(), loaded)));
+            AddGatedEmailCodes(services, new CompareCounter(), loaded));
         var email = UniqueEmail("recovery-race");
         await SeedAsync(host.App, email, twoFactor: true);
         var recoveryCode = await RecoveryCodeAsync(host.App, email);
@@ -1294,7 +1336,7 @@ public partial class EmailCodeEndpointTests
     }
 
     [Fact]
-    public async Task Send_SerializationFailure_ReturnsTheSameBodyAsANormalSend()
+    public async Task Send_StoreConflict_ReturnsTheSameBodyAsANormalSend()
     {
         string normalBody;
         await using (var host = await EmailCodeHost.StartAsync())
@@ -1306,15 +1348,16 @@ public partial class EmailCodeEndpointTests
             normalBody = await response.Content.ReadAsStringAsync();
         }
 
-        var throwing = new SerializationFailureStore();
+        // The store retries a serialization failure itself (EmailCodeStoreTests), so the endpoint calls it once.
+        var conflicting = new ConflictEmailCodeStore();
         await using var failed = await EmailCodeHost.StartAsync(configureServices: services =>
-            services.AddScoped<IEmailCodeStore>(_ => throwing));
+            services.AddScoped<IEmailCodeStore>(_ => conflicting));
         var conflictEmail = UniqueEmail("conflict");
         await SeedAsync(failed.App, conflictEmail);
         var conflict = await PostAsync(failed.Client, "/identity/emailCode/send", new { email = conflictEmail });
         Assert.Equal(HttpStatusCode.OK, conflict.StatusCode);
         Assert.Equal(normalBody, await conflict.Content.ReadAsStringAsync());
-        Assert.Equal(2, throwing.IssueCalls);
+        Assert.Equal(1, conflicting.IssueCalls);
         Assert.Empty(Codes(failed.Mail, conflictEmail));
     }
 
@@ -1411,17 +1454,12 @@ public partial class EmailCodeEndpointTests
             builder.Services.AddSingleton<IEmailCodeSender<TestAppUser>, DevelopmentEmailCodeSender<TestAppUser>>();
         }
 
-        builder.Services.AddAuthEndpoints<TestAppUser, TestDbContext>(options =>
-        {
-            options.Passkeys.ServerDomain = "example.com";
-            options.RequireEmailSenderInProduction = false;
-            options.EmailCode.Enabled = true;
-            options.EmailCode.Configure = emailCode => emailCode.RequireSenderOutsideDevelopment = requireSender;
-        });
+        builder.Services.AddAuthEndpoints<TestAppUser>(options => options.RequireEmailSenderInProduction = false).AddEntityFrameworkStores<TestDbContext>()
+            .AddEmailCode(emailCode => emailCode.RequireSenderOutsideDevelopment = requireSender);
         return builder.Build();
     }
 
-    private static async Task<WebApplication> StartFacadeAsync(bool enabled, string identityPath = "/identity")
+    private static async Task<WebApplication> StartBuilderAsync(bool emailCode, string path = "/identity")
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -1429,25 +1467,16 @@ public partial class EmailCodeEndpointTests
         });
         builder.WebHost.UseTestServer();
         builder.Services.AddDbContext<TestDbContext>(options =>
-            options.UseInMemoryDatabase("EmailCodeFacade_" + Guid.NewGuid().ToString("N")));
+            options.UseInMemoryDatabase("EmailCodeBuilder_" + Guid.NewGuid().ToString("N")));
         builder.Services.AddSingleton<IEmailSender<TestAppUser>, TestEmailSender>();
         builder.Services.AddSingleton<IEmailCodeSender<TestAppUser>, CapturingEmailSender>();
-        builder.Services.AddAuthEndpoints<TestAppUser, TestDbContext>(options =>
+        var auth = builder.Services.AddAuthEndpoints<TestAppUser>().AddEntityFrameworkStores<TestDbContext>()
+            .ConfigureIdentity(identity => identity.SignIn.RequireConfirmedAccount = false)
+            .AddPassword();
+        if (emailCode)
         {
-            options.IdentityPath = identityPath;
-            options.Passkeys.ServerDomain = "localhost";
-            options.RequireConfirmedAccount = false;
-            options.EmailCode.Enabled = enabled;
-            options.ConfigureIdentity = identity =>
-            {
-                identity.SignIn.RequireConfirmedAccount = false;
-                identity.Password.RequireDigit = false;
-                identity.Password.RequireLowercase = false;
-                identity.Password.RequireUppercase = false;
-                identity.Password.RequireNonAlphanumeric = false;
-                identity.Password.RequiredLength = 6;
-            };
-        });
+            auth.AddEmailCode();
+        }
 
         var app = builder.Build();
         using (var scope = app.Services.CreateScope())
@@ -1456,7 +1485,7 @@ public partial class EmailCodeEndpointTests
         }
 
         app.UseAuthEndpoints();
-        app.MapAuthEndpoints<TestAppUser>();
+        app.MapAuthEndpoints<TestAppUser>(path, AuthEndpointsSession.Cookie);
         await app.StartAsync();
         return app;
     }
@@ -1566,11 +1595,7 @@ public partial class EmailCodeEndpointTests
 
     private static EmailCodeStore<TestDbContext> CreateStore(IServiceProvider services)
     {
-        return new EmailCodeStore<TestDbContext>(
-            services.GetRequiredService<TestDbContext>(),
-            services.GetRequiredService<TimeProvider>(),
-            services.GetRequiredService<IOptions<EmailCodeOptions>>().Value,
-            services.GetRequiredService<ILookupNormalizer>());
+        return new EmailCodeStore<TestDbContext>(services.GetRequiredService<TestDbContext>());
     }
 
     private static WebApplication BuildMapHost<TContext>()
@@ -1583,8 +1608,7 @@ public partial class EmailCodeEndpointTests
         builder.WebHost.UseTestServer();
         builder.Services.AddDbContext<TContext>(options =>
             options.UseInMemoryDatabase("EmailCodeMap_" + Guid.NewGuid().ToString("N")));
-        builder.Services.AddSingleton<IEmailCodeSignInCompleter<TestAppUser>, UnusedEmailCodeSignInCompleter>();
-        builder.Services.AddEmailCodeEndpoints<TestAppUser, TContext>();
+        builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TContext>().AddEmailCodeEndpoints<TestAppUser>();
         return builder.Build();
     }
 
@@ -1865,18 +1889,19 @@ public partial class EmailCodeEndpointTests
             builder.Services.AddAuthorization();
             builder.Services.AddAntiforgery();
             builder.Services.AddCookieAuthEndpoints();
-            builder.Services.AddEmailCodeEndpoints<TestAppUser, TestDbContext>(options =>
+            builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddEmailCodeEndpoints<TestAppUser>(options =>
             {
                 options.SendsPerIpPerMinute = 100;
                 configure?.Invoke(options);
             });
             if (jwt)
             {
-                builder.Services.AddJwtEndpoints<TestAppUser, TestDbContext>(jwtOptions =>
+                builder.Services.AddAuthEndpointsEntityFrameworkStores<TestAppUser, TestDbContext>().AddJwtEndpoints<TestAppUser>(jwtOptions =>
                 {
                     jwtOptions.SigningOptions.SymmetricKey = "TestOnly_AuthEndpoints_Jwt_SigningKey_32chars!";
                 });
-                builder.Services.AddEmailCodeSignInCompleter<TestAppUser, JwtEmailCodeSignInCompleter<TestAppUser>>();
+                // The parameterless MapEmailCodeEndpoints below honors the configured default.
+                builder.Services.Configure<SignInCompletionOptions>(completion => completion.Default = SignInCompleters.Jwt);
             }
 
             builder.Services.AddSingleton<TimeProvider>(clock);
@@ -2087,60 +2112,56 @@ public partial class EmailCodeEndpointTests
         protected override bool ShouldRetryOn(Exception exception) => false;
     }
 
-    private sealed class SerializationFailureStore : IEmailCodeStore
+    /// <summary>A store that cannot issue atomically: every <c>IssueAsync</c> reports a conflict.</summary>
+    private sealed class ConflictEmailCodeStore : IEmailCodeStore
     {
         public int IssueCalls { get; private set; }
 
-        public Task<EmailCodeIssueResult> IssueAsync(
-            string email,
-            string? userId,
-            string? securityStamp,
-            EmailCodeRowPurpose purpose,
-            bool rememberSignupEmail = false,
-            CancellationToken cancellationToken = default)
+        public Task<EmailCodeIssueStatus> IssueAsync(
+            EmailCodeEntry entry,
+            EmailCodeIssueRules rules,
+            CancellationToken cancellationToken)
         {
             IssueCalls++;
-            throw EmailCodeFailureExceptions.SqlDeadlock();
+            return Task.FromResult(EmailCodeIssueStatus.Conflict);
         }
 
         public Task<EmailCodeEntry?> FindLiveByEmailAsync(
-            string email,
+            string emailHash,
             EmailCodeRowPurpose purpose,
-            string? userId = null,
-            CancellationToken cancellationToken = default)
+            string? userId,
+            EmailCodeLiveness liveness,
+            CancellationToken cancellationToken)
             => Task.FromResult<EmailCodeEntry?>(null);
 
-        public Task<EmailCodeEntry?> FindLiveByLinkTokenAsync(string token, CancellationToken cancellationToken = default)
+        public Task<EmailCodeEntry?> FindLiveByLinkTokenAsync(
+            string linkTokenHash,
+            EmailCodeLiveness liveness,
+            CancellationToken cancellationToken)
             => Task.FromResult<EmailCodeEntry?>(null);
 
-        public bool CodeMatches(EmailCodeEntry row, string submittedCode) => false;
-
-        public Task<bool> TryReserveAttemptAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
+        public Task<bool> TryReserveAttemptAsync(string id, EmailCodeLiveness liveness, CancellationToken cancellationToken)
             => Task.FromResult(false);
 
-        public Task<bool> TryReleaseAttemptAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
+        public Task<bool> TryReleaseAttemptAsync(string id, CancellationToken cancellationToken)
             => Task.FromResult(false);
 
-        public Task<bool> TryConsumeAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
+        public Task<bool> TryConsumeAsync(
+            string id,
+            EmailCodeLiveness liveness,
+            bool attemptReserved,
+            CancellationToken cancellationToken)
             => Task.FromResult(false);
 
-        public Task<bool> TryConsumeReservedAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
+        public Task<bool> TryUnconsumeAsync(string id, CancellationToken cancellationToken)
             => Task.FromResult(false);
 
-        public Task<bool> TryUnconsumeAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
-
-        public Task<bool> IsWithinResendCooldownAsync(
-            string email,
+        public Task<int> CountIssuedSinceAsync(
+            string emailHash,
             EmailCodeRowPurpose purpose,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
-
-        public Task<bool> HasReachedSendCapAsync(
-            string email,
-            EmailCodeRowPurpose purpose,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(false);
+            DateTime since,
+            CancellationToken cancellationToken)
+            => Task.FromResult(0);
     }
 
     private sealed class CompareCounter
@@ -2152,98 +2173,111 @@ public partial class EmailCodeEndpointTests
         public void Increment() => Interlocked.Increment(ref _compares);
     }
 
-    private sealed class GatedEmailCodeStore : IEmailCodeStore
+    /// <summary>
+    /// Holds every request at a barrier once it has loaded its row (so they race the attempt reservation), and counts
+    /// code compares. <paramref name="gatePurpose"/> limits both to one row purpose.
+    /// </summary>
+    private static void AddGatedEmailCodes(
+        IServiceCollection services,
+        CompareCounter compares,
+        Barrier afterLoad,
+        EmailCodeRowPurpose? gatePurpose = null)
     {
-        private readonly EmailCodeStore<TestDbContext> _inner;
-        private readonly CompareCounter _compares;
-        private readonly Barrier _afterLoad;
-        private readonly EmailCodeRowPurpose? _gatePurpose;
+        services.AddScoped<IEmailCodeStore>(sp => new GatedEmailCodeStore(CreateStore(sp), afterLoad, gatePurpose));
+        services.AddScoped<EmailCodeService>(sp => new CountingEmailCodeService(
+            sp.GetRequiredService<IEmailCodeStore>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IOptions<EmailCodeOptions>>(),
+            sp.GetRequiredService<ILookupNormalizer>(),
+            compares,
+            gatePurpose));
+    }
 
-        public GatedEmailCodeStore(
-            EmailCodeStore<TestDbContext> inner,
-            CompareCounter compares,
-            Barrier afterLoad,
-            EmailCodeRowPurpose? gatePurpose = null)
+    private sealed class CountingEmailCodeService(
+        IEmailCodeStore store,
+        TimeProvider time,
+        IOptions<EmailCodeOptions> options,
+        ILookupNormalizer normalizer,
+        CompareCounter compares,
+        EmailCodeRowPurpose? gatePurpose)
+        : EmailCodeService(store, time, options, normalizer)
+    {
+        public override bool CodeMatches(EmailCodeEntry row, string submittedCode)
         {
-            _inner = inner;
-            _compares = compares;
-            _afterLoad = afterLoad;
-            _gatePurpose = gatePurpose;
-        }
+            if (gatePurpose is null || row.Purpose == gatePurpose)
+            {
+                compares.Increment();
+            }
 
-        public Task<EmailCodeIssueResult> IssueAsync(
-            string email,
-            string? userId,
-            string? securityStamp,
-            EmailCodeRowPurpose purpose,
-            bool rememberSignupEmail = false,
-            CancellationToken cancellationToken = default)
-            => _inner.IssueAsync(email, userId, securityStamp, purpose, rememberSignupEmail, cancellationToken);
+            return base.CodeMatches(row, submittedCode);
+        }
+    }
+
+    private sealed class GatedEmailCodeStore(
+        IEmailCodeStore inner,
+        Barrier afterLoad,
+        EmailCodeRowPurpose? gatePurpose) : IEmailCodeStore
+    {
+        public Task<EmailCodeIssueStatus> IssueAsync(
+            EmailCodeEntry entry,
+            EmailCodeIssueRules rules,
+            CancellationToken cancellationToken)
+            => inner.IssueAsync(entry, rules, cancellationToken);
 
         public async Task<EmailCodeEntry?> FindLiveByEmailAsync(
-            string email,
+            string emailHash,
             EmailCodeRowPurpose purpose,
-            string? userId = null,
-            CancellationToken cancellationToken = default)
+            string? userId,
+            EmailCodeLiveness liveness,
+            CancellationToken cancellationToken)
         {
-            var row = await _inner.FindLiveByEmailAsync(email, purpose, userId, cancellationToken);
+            var row = await inner.FindLiveByEmailAsync(emailHash, purpose, userId, liveness, cancellationToken);
             if (row is not null && Gates(row))
             {
-                Assert.True(_afterLoad.SignalAndWait(TimeSpan.FromSeconds(30)));
+                Assert.True(afterLoad.SignalAndWait(TimeSpan.FromSeconds(30)));
             }
 
             return row;
         }
 
-        public async Task<EmailCodeEntry?> FindLiveByLinkTokenAsync(string token, CancellationToken cancellationToken = default)
+        public async Task<EmailCodeEntry?> FindLiveByLinkTokenAsync(
+            string linkTokenHash,
+            EmailCodeLiveness liveness,
+            CancellationToken cancellationToken)
         {
-            var row = await _inner.FindLiveByLinkTokenAsync(token, cancellationToken);
+            var row = await inner.FindLiveByLinkTokenAsync(linkTokenHash, liveness, cancellationToken);
             if (row is not null && Gates(row))
             {
-                Assert.True(_afterLoad.SignalAndWait(TimeSpan.FromSeconds(30)));
+                Assert.True(afterLoad.SignalAndWait(TimeSpan.FromSeconds(30)));
             }
 
             return row;
         }
 
-        private bool Gates(EmailCodeEntry row) => _gatePurpose is null || row.Purpose == _gatePurpose;
+        private bool Gates(EmailCodeEntry row) => gatePurpose is null || row.Purpose == gatePurpose;
 
-        public bool CodeMatches(EmailCodeEntry row, string submittedCode)
-        {
-            if (_gatePurpose is null || row.Purpose == _gatePurpose)
-            {
-                _compares.Increment();
-            }
+        public Task<bool> TryReserveAttemptAsync(string id, EmailCodeLiveness liveness, CancellationToken cancellationToken)
+            => inner.TryReserveAttemptAsync(id, liveness, cancellationToken);
 
-            return _inner.CodeMatches(row, submittedCode);
-        }
+        public Task<bool> TryReleaseAttemptAsync(string id, CancellationToken cancellationToken)
+            => inner.TryReleaseAttemptAsync(id, cancellationToken);
 
-        public Task<bool> TryReserveAttemptAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
-            => _inner.TryReserveAttemptAsync(row, cancellationToken);
+        public Task<bool> TryConsumeAsync(
+            string id,
+            EmailCodeLiveness liveness,
+            bool attemptReserved,
+            CancellationToken cancellationToken)
+            => inner.TryConsumeAsync(id, liveness, attemptReserved, cancellationToken);
 
-        public Task<bool> TryReleaseAttemptAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
-            => _inner.TryReleaseAttemptAsync(row, cancellationToken);
+        public Task<bool> TryUnconsumeAsync(string id, CancellationToken cancellationToken)
+            => inner.TryUnconsumeAsync(id, cancellationToken);
 
-        public Task<bool> TryConsumeAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
-            => _inner.TryConsumeAsync(row, cancellationToken);
-
-        public Task<bool> TryConsumeReservedAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
-            => _inner.TryConsumeReservedAsync(row, cancellationToken);
-
-        public Task<bool> TryUnconsumeAsync(EmailCodeEntry row, CancellationToken cancellationToken = default)
-            => _inner.TryUnconsumeAsync(row, cancellationToken);
-
-        public Task<bool> IsWithinResendCooldownAsync(
-            string email,
+        public Task<int> CountIssuedSinceAsync(
+            string emailHash,
             EmailCodeRowPurpose purpose,
-            CancellationToken cancellationToken = default)
-            => _inner.IsWithinResendCooldownAsync(email, purpose, cancellationToken);
-
-        public Task<bool> HasReachedSendCapAsync(
-            string email,
-            EmailCodeRowPurpose purpose,
-            CancellationToken cancellationToken = default)
-            => _inner.HasReachedSendCapAsync(email, purpose, cancellationToken);
+            DateTime since,
+            CancellationToken cancellationToken)
+            => inner.CountIssuedSinceAsync(emailHash, purpose, since, cancellationToken);
     }
 
     private enum SignupCreateMode
@@ -2383,18 +2417,6 @@ public partial class EmailCodeEndpointTests
         public override Task<IdentityResult> RedeemTwoFactorRecoveryCodeAsync(TestAppUser user, string code)
         {
             return Task.FromResult(IdentityResult.Failed(ErrorDescriber.RecoveryCodeRedemptionFailed()));
-        }
-    }
-
-    private sealed class UnusedEmailCodeSignInCompleter : IEmailCodeSignInCompleter<TestAppUser>
-    {
-        public Task<IResult> CompleteAsync(
-            HttpContext httpContext,
-            TestAppUser user,
-            EmailCodeSignInContext context,
-            CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
         }
     }
 

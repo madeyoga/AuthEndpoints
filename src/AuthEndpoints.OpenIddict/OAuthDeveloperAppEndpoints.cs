@@ -94,7 +94,7 @@ internal static class OAuthDeveloperAppEndpoints
     private static async Task<IResult> ListAsync(
         HttpContext http, IOAuthDeveloperAppService apps, IOptions<OAuthServerOptions> options, CancellationToken ct)
         => UserId(http, options.Value) is { } userId
-            ? Results.Ok(await apps.ListAsync(userId, ct))
+            ? Results.Ok((await apps.ListAsync(userId, ct)).ToArray())
             : Results.Ok(Array.Empty<OAuthDeveloperAppInfo>());
 
     private static async Task<IResult> GetAsync(

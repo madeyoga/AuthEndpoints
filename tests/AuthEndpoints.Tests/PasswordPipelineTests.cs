@@ -185,26 +185,62 @@ public class PasswordPipelineTests
     }
 
     [Fact]
-    public async Task Create_CustomAuthenticator_IsStillConsulted()
+    public async Task LoginAndCreate_FindTheAccountByUserName()
     {
         await using var host = await SignInHost.StartAsync(o =>
         {
-            o.ConfigureServices = services =>
+            o.Map = app =>
             {
-                services.Replace(ServiceDescriptor.Scoped<IAuthenticator<TestAppUser>, MagicAuthenticator>());
+                app.MapPasswordEndpoints<TestAppUser>();
+                app.MapGroup("/jwt").MapJwtPasswordEndpoints<TestAppUser>();
             };
-            o.Map = app => app.MapJwtPasswordEndpoints<TestAppUser>();
         });
 
-        var email = Email("magic");
-        await host.SeedAsync(email);
-        var real = await host.Client.PostAsync("/create", new { email, password = TestHelpers.DefaultPassword });
-        Assert.Equal(HttpStatusCode.Unauthorized, real.StatusCode);
+        // An account created outside AuthEndpoints, whose user name is not its email.
+        var email = Email("named");
+        var userName = "named-" + Guid.NewGuid().ToString("N");
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<TestAppUser>>();
+            var created = await users.CreateAsync(
+                new TestAppUser { UserName = userName, Email = email, EmailConfirmed = true },
+                TestHelpers.DefaultPassword);
+            Assert.True(created.Succeeded);
+        }
 
-        var magic = await host.Client.PostAsync("/create", new { email, password = MagicAuthenticator.Password });
-        Assert.Equal(HttpStatusCode.OK, magic.StatusCode);
-        using var doc = JsonDocument.Parse(await magic.Content.ReadAsStringAsync());
-        Assert.False(string.IsNullOrWhiteSpace(TestHelpers.TryGetString(doc.RootElement, "accessToken", "AccessToken")));
+        foreach (var path in new[] { "/login", "/jwt/create" })
+        {
+            var byEmail = await host.Client.PostAsync(path, new { email, password = TestHelpers.DefaultPassword });
+            Assert.Equal(HttpStatusCode.Unauthorized, byEmail.StatusCode);
+
+            var byUserName = await host.Client.PostAsync(path, new { email = userName, password = TestHelpers.DefaultPassword });
+            Assert.Equal(HttpStatusCode.OK, byUserName.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task LoginAndCreate_HonorIdentityUserConfirmation()
+    {
+        // Identity's own extension points decide who may sign in, on every session.
+        await using var host = await SignInHost.StartAsync(o =>
+        {
+            o.RequireConfirmedAccount = true;
+            o.ConfigureServices = services =>
+                services.Replace(ServiceDescriptor.Scoped<IUserConfirmation<TestAppUser>, RefusingConfirmation>());
+            o.Map = app =>
+            {
+                app.MapPasswordEndpoints<TestAppUser>();
+                app.MapGroup("/jwt").MapJwtPasswordEndpoints<TestAppUser>();
+            };
+        });
+
+        var email = Email("refused");
+        await host.SeedAsync(email);
+        foreach (var path in new[] { "/login", "/jwt/create" })
+        {
+            var response = await host.Client.PostAsync(path, new { email, password = TestHelpers.DefaultPassword });
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
     }
 
     [Fact]
@@ -395,31 +431,9 @@ public class PasswordPipelineTests
 
     private static string Email(string label) => $"{label}-{Guid.NewGuid():N}@test.local";
 
-    private sealed class MagicAuthenticator : IAuthenticator<TestAppUser>
+    private sealed class RefusingConfirmation : IUserConfirmation<TestAppUser>
     {
-        public const string Password = "magic-password";
-
-        private readonly UserManager<TestAppUser> _users;
-
-        public MagicAuthenticator(UserManager<TestAppUser> users)
-        {
-            _users = users;
-        }
-
-        public async Task<AuthenticationResult<TestAppUser>> AuthenticateAsync(string username, string password)
-        {
-            var user = await _users.FindByEmailAsync(username);
-            if (user is null || password != Password)
-            {
-                return AuthenticationResult<TestAppUser>.Failed(new AuthenticationError
-                {
-                    Code = "invalid_credentials",
-                    Description = "Invalid credentials.",
-                });
-            }
-
-            return AuthenticationResult<TestAppUser>.Success(user);
-        }
+        public Task<bool> IsConfirmedAsync(UserManager<TestAppUser> manager, TestAppUser user) => Task.FromResult(false);
     }
 
     private sealed class UserReadingHasher : PasswordHasher<TestAppUser>

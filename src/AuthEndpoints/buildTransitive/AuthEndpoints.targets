@@ -1,8 +1,12 @@
 <Project>
-  <UsingTask TaskName="AuthEndpointsFindExternalOAuthBelow4" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+  <!--
+    AuthEndpoints.External.OAuth is not published for 5.0. Its endpoints have been part of AuthEndpoints since 4.0:
+    below 4.0.0 the package defines the same types (CS0433), and the 4.x forwarding shim depends on AuthEndpoints 4.
+    Any reference to it, direct or transitive, fails the build with AE4000.
+  -->
+  <UsingTask TaskName="AuthEndpointsFindExternalOAuth" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <PackageReferences ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="false" />
-      <PackageVersions ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="false" />
       <AssetsFile ParameterType="System.String" Required="false" />
       <Failures ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
     </ParameterGroup>
@@ -14,33 +18,37 @@ using System.IO;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
-public sealed class AuthEndpointsFindExternalOAuthBelow4 : Task
+public sealed class AuthEndpointsFindExternalOAuth : Task
 {
     private const string PackageId = "AuthEndpoints.External.OAuth";
 
     public ITaskItem[] PackageReferences { get; set; }
-    public ITaskItem[] PackageVersions { get; set; }
     public string AssetsFile { get; set; }
     [Output] public ITaskItem[] Failures { get; set; }
 
     public override bool Execute()
     {
-        var found = new List<ITaskItem>();
-        Collect(PackageReferences, found);
-        Collect(PackageVersions, found);
-        CollectAssets(found);
-        Failures = found.ToArray();
+        var versions = new List<string>();
+        CollectReferences(versions);
+        CollectAssets(versions);
+        var failures = new List<ITaskItem>();
+        foreach (var version in versions)
+        {
+            failures.Add(new TaskItem(PackageId + "/" + version, new Dictionary<string, string> { { "Version", version } }));
+        }
+
+        Failures = failures.ToArray();
         return true;
     }
 
-    private void Collect(ITaskItem[] items, List<ITaskItem> found)
+    private void CollectReferences(List<string> versions)
     {
-        if (items == null)
+        if (PackageReferences == null)
         {
             return;
         }
 
-        foreach (var item in items)
+        foreach (var item in PackageReferences)
         {
             if (!string.Equals(item.ItemSpec, PackageId, StringComparison.OrdinalIgnoreCase))
             {
@@ -50,17 +58,14 @@ public sealed class AuthEndpointsFindExternalOAuthBelow4 : Task
             var version = item.GetMetadata("Version");
             if (string.IsNullOrWhiteSpace(version))
             {
-                version = item.GetMetadata("NuGetVersion");
+                version = item.GetMetadata("VersionOverride");
             }
 
-            if (IsBelow4(version))
-            {
-                found.Add(new TaskItem(PackageId, new Dictionary<string, string> { { "Version", version.Trim() } }));
-            }
+            Add(versions, string.IsNullOrWhiteSpace(version) ? "(any version)" : version.Trim());
         }
     }
 
-    private void CollectAssets(List<ITaskItem> found)
+    private void CollectAssets(List<string> versions)
     {
         if (string.IsNullOrWhiteSpace(AssetsFile) || !File.Exists(AssetsFile))
         {
@@ -70,7 +75,7 @@ public sealed class AuthEndpointsFindExternalOAuthBelow4 : Task
         var text = File.ReadAllText(AssetsFile);
         const string needle = "\"AuthEndpoints.External.OAuth/";
         var index = 0;
-        while ((index = text.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+        while ((index = text.IndexOf(needle, index, StringComparison.OrdinalIgnoreCase)) >= 0)
         {
             var start = index + needle.Length;
             var end = text.IndexOf('"', start);
@@ -79,74 +84,32 @@ public sealed class AuthEndpointsFindExternalOAuthBelow4 : Task
                 break;
             }
 
-            var version = text.Substring(start, end - start);
-            if (IsBelow4(version))
-            {
-                found.Add(new TaskItem(PackageId, new Dictionary<string, string> { { "Version", version } }));
-            }
-
+            Add(versions, text.Substring(start, end - start));
             index = end;
         }
     }
 
-    private static bool IsBelow4(string raw)
+    private static void Add(List<string> versions, string version)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (!versions.Contains(version))
         {
-            return false;
+            versions.Add(version);
         }
-
-        raw = raw.Trim();
-        if (raw == "*" || raw.StartsWith("$("))
-        {
-            return false;
-        }
-
-        if (raw[0] == '[' || raw[0] == '(')
-        {
-            var inner = raw.Trim('[', ']', '(', ')');
-            var comma = inner.IndexOf(',');
-            var low = comma >= 0 ? inner.Substring(0, comma).Trim() : inner.Trim();
-            return IsBelow4(low);
-        }
-
-        var dash = raw.IndexOf('-');
-        var core = dash >= 0 ? raw.Substring(0, dash) : raw;
-        var parts = core.Split('.');
-        if (parts.Length == 0 || !int.TryParse(parts[0], out var major))
-        {
-            return false;
-        }
-
-        if (major < 4)
-        {
-            return true;
-        }
-
-        if (major > 4)
-        {
-            return false;
-        }
-
-        var minor = parts.Length > 1 && int.TryParse(parts[1], out var parsedMinor) ? parsedMinor : 0;
-        var patch = parts.Length > 2 && int.TryParse(parts[2], out var parsedPatch) ? parsedPatch : 0;
-        return minor == 0 && patch == 0 && dash >= 0;
     }
 }
 ]]></Code>
     </Task>
   </UsingTask>
 
-  <Target Name="AuthEndpointsRejectExternalOAuthPreview" BeforeTargets="Restore;Build">
-    <AuthEndpointsFindExternalOAuthBelow4
+  <Target Name="AuthEndpointsRejectExternalOAuth" BeforeTargets="Restore;Build">
+    <AuthEndpointsFindExternalOAuth
       PackageReferences="@(PackageReference)"
-      PackageVersions="@(PackageVersion)"
       AssetsFile="$(ProjectAssetsFile)">
-      <Output TaskParameter="Failures" ItemName="_AuthEndpointsExternalOAuthPreview" />
-    </AuthEndpointsFindExternalOAuthBelow4>
+      <Output TaskParameter="Failures" ItemName="_AuthEndpointsExternalOAuth" />
+    </AuthEndpointsFindExternalOAuth>
     <Error
       Code="AE4000"
-      Text="AuthEndpoints.External.OAuth %(_AuthEndpointsExternalOAuthPreview.Version) is below 4.0.0 and cannot be used with AuthEndpoints 4.0 because that package defines the same types (CS0433). Remove the package reference, or upgrade AuthEndpoints.External.OAuth to 4.0.0."
-      Condition="'@(_AuthEndpointsExternalOAuthPreview)' != ''" />
+      Text="AuthEndpoints.External.OAuth %(_AuthEndpointsExternalOAuth.Version) cannot be used with AuthEndpoints 5.0. Its endpoints are part of AuthEndpoints since 4.0, and the package is no longer published. Remove the package reference; no code changes are needed. GitHub and Google sign-in are in AuthEndpoints.OAuth.GitHub and AuthEndpoints.OAuth.Google."
+      Condition="'@(_AuthEndpointsExternalOAuth)' != ''" />
   </Target>
 </Project>

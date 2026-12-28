@@ -1,4 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace AuthEndpoints.SignIn;
 
@@ -23,6 +27,7 @@ internal static class SignInCompleterRegistry
         TryAddOpenGeneric(services, typeof(CookieSignInCompleter<>), SignInCompleters.Cookie);
         TryAddOpenGeneric(services, typeof(IdentityBearerSignInCompleter<>), SignInCompleters.IdentityBearer);
         services.AddOptions<SignInCompletionOptions>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<SecurityStampValidatorOptions>, KeepAuthenticationMethodsOnRefresh>());
     }
 
     public static void AddJwtCompleter(IServiceCollection services)
@@ -66,7 +71,10 @@ internal static class SignInCompleterRegistry
             && (registration.UserType is null || registration.UserType == typeof(TUser));
     }
 
-    private static void TryAddOpenGeneric(IServiceCollection services, Type implementationType, string name)
+    private static void TryAddOpenGeneric(
+        IServiceCollection services,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
+        string name)
     {
         var serviceType = typeof(ISignInCompleter<>);
         if (!services.Any(descriptor => descriptor.ServiceType == serviceType && Equals(descriptor.ServiceKey, name)))

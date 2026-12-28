@@ -1,8 +1,8 @@
 # Passkeys
 
-Passwordless passkey register and login on `/account/passkeys`. Register creates the user and stores a credential. Confirmation mail matches password `POST /identity/register`. When `CanSignInAsync` fails, `PasskeySignInGate` returns `credentialId` and does not call the completer. This host registers `IdentityPasskeySignInCompleter`.
+Passwordless passkey register and login on `/account/passkeys`. Register creates the user and stores a credential. Confirmation mail matches password `POST /identity/register`. When `CanSignInAsync` fails, `PasskeySignInGate` returns `credentialId` and does not call the completer. The compose host maps passkeys with no session, so register and login finish with the built-in `IdentityBearer` completer.
 
-Compose and the cookie facade keep antiforgery on the anonymous `/account/passkeys` ceremonies. A ceremony without a token returns `400`. The bearer facade omits the token on `requestOptions`, `register/options`, `register`, and `login`. Password cookie and JWT cookie refresh require one. Password JWT body refresh does not, and `GET /auth/csrfToken` is unmapped. Signed-in `PATCH` and `DELETE` still return `400` without a token on a cookie host. The Identity ceremony state lives in the `TwoFactorUserIdScheme` cookie (`Identity.TwoFactorUserId`). That cookie is single-use state, not a credential, and the client must send it between options and verify. Sending `RequestVerificationToken` is accepted when the filter is absent.
+Compose keeps antiforgery on the anonymous `/account/passkeys` ceremonies. A ceremony without a token returns `400`. On `MapAuthEndpoints`, `builder-cookie` and JWT cookie refresh require one. `builder-bearer` and JWT body refresh omit it on `requestOptions`, `register/options`, `register`, and `login`, and `GET /auth/csrfToken` is unmapped. Signed-in `PATCH` and `DELETE` still return `400` without a token on a cookie host. The Identity ceremony state lives in the `TwoFactorUserIdScheme` cookie (`Identity.TwoFactorUserId`). That cookie is single-use state, not a credential, and the client must send it between options and verify. Sending `RequestVerificationToken` is accepted when the filter is absent.
 
 ## Sub-features
 
@@ -11,13 +11,18 @@ Compose and the cookie facade keep antiforgery on the anonymous `/account/passke
 - `register-unconfirmed-no-session` returns 200 with `credentialId` and no application cookie when `RequireConfirmedAccount` is true.
 - `register-confirmed-bearer` (`RequireConfirmedAccount` false, no `useCookies`) returns 200 with `accessToken` and no `credentialId`. `GET /identity/manage/info` with that bearer is 200.
 - `register-confirmed-cookie` (`RequireConfirmedAccount` false, `?useCookies=true`) returns 200 with `credentialId`, no `accessToken`, and sets `.AspNetCore.Identity.Application`. `?useSessionCookies=true` sets a session cookie.
-- `register-jwt-token-only` is `JwtPasskeySignInCompleter`: access token and refresh cookie, no `credentialId`, and `useCookies` is ignored. This host does not register that completer.
+- `register-jwt-token-only` is the JWT completer (`AuthEndpointsSession.Jwt`): access token and refresh cookie, no `credentialId`, and `useCookies` is ignored. The compose host's `/account/passkeys` map does not use it; `AE_HOST_MODE=builder-jwt` does.
 - `register-duplicate` returns 400 `Unable to complete registration.` after a successful attestation when the email already has an account, and does not send mail or store a passkey.
 - `register-no-ceremony` returns that same 400 for a known email and an unknown email when `credentialJson` is `{}`. The email is not checked until attestation succeeds.
 - `register-existing-id` returns 400 `Unable to complete registration` when attestation `userEntity.Id` already exists and does not attach a passkey. Add credentials on an existing account with authenticated `creationOptions` + `POST /passkeys/`.
 - `confirm-then-login` confirms the emailed link, then passkey login with `?useCookies=true` establishes a session.
 - `list-passkeys` returns the stored credential from `GET /account/passkeys/` after a cookie register.
 - `delete-last-method` returns 400 `Cannot remove the last sign-in method.` when ReAuth deletes the only credential.
+- `two-factor-skip` (default) signs a user with 2FA on in with the passkey alone.
+- `two-factor-ticket` (`AE_PASSKEY_SKIP_TWO_FACTOR=false`) returns `401` title `RequiresTwoFactor` with `twoFactorTicket` and no session; `{ twoFactorTicket, twoFactorCode }` or `{ twoFactorTicket, twoFactorRecoveryCode }` then signs in. JWT adds `requiresTwoFactor: true`.
+- `two-factor-remembered` skips the ticket step for an application-cookie sign-in after a persistent cookie sign-in set `Identity.TwoFactorRememberMe`.
+- `two-factor-bad-body` returns `400` title `Invalid Request` for `credentialJson` plus a ticket, or a ticket without a code.
+- `uv-warning` logs one `AuthEndpoints` warning at startup when `AE_PASSKEY_USER_VERIFICATION` is `preferred` or `discouraged` and `SkipTwoFactor` is `true`.
 
 ## How to get to it (user POV)
 
@@ -55,9 +60,23 @@ Preconditions:
 - **Cookie register.** `unset AE_BEARER` and empty the jar. A second email: options, attest, then POST `/account/passkeys/register?useCookies=true` with CSRF. Status is `200`. Body has `credentialId` and no `accessToken`. Headers set `.AspNetCore.Identity.Application`. `ae-http.sh get /identity/manage/info --out pk-cookie-info` is `200`.
 - **List.** Run `ae-http.sh get /account/passkeys/ --out pk-list`. Status is `200`. Body `passkeys` includes that `credentialId`.
 - **Delete only method.** Run `ae-http.sh post --csrf /identity/confirmIdentity/passkeyOptions --out pk-reauth-options`. Status is `200`. Assert that options JSON. The test authenticator body must include `credentialId` from the cookie register, because this process already stored the bearer-register credential too. Then `ae-http.sh post --csrf /identity/confirmIdentity "{\"credentialJson\":\"...\"}" --out pk-reauth-confirm`. Status is `200`. Body has `reauthToken`. Export `AE_REAUTH`. Run `ae-http.sh delete --csrf "/account/passkeys/${CREDENTIAL_ID}" --out pk-delete-last`. Status is `400`. Body contains `Cannot remove the last sign-in method.`
-- **JWT completer.** Do not drive it here. `Program.cs` does not register `JwtPasskeySignInCompleter`, and no env flag selects it.
+- **JWT completer.** Do not drive it here. The compose host's `/account/passkeys` map does not select it. Use `AE_HOST_MODE=builder-jwt` for JWT passkeys.
 - **Traces.** Run `ae-http.sh traces` on each host. Error spans and exception events are both zero. `ae-http.sh traces sql` lists `db.statement` for the passkey routes you called and flags a repeated identical statement in one trace. On a fresh host, `ae-http.sh traces probe` compares `POST /account/passkeys/requestOptions` for an existing email vs an unknown email (two runs each). A large median gap is a timing side-channel flag in `traces-summary.txt`.
 - **Proof.** Keep the unconfirmed register headers (no session cookie), `pk-info-before-confirm.status` (`401`), confirm GET, login plus info, the bearer register body (`accessToken`, no `credentialId`), the cookie register body and `Set-Cookie`, `pk-list.body`, `pk-delete-last.status` (`400`), and both `traces-summary.txt` files.
+
+## Two-factor after a passkey
+
+Preconditions: launch with `AE_PASSKEY_SKIP_TWO_FACTOR=false` (compose, `/account/passkeys`, Identity bearer completer; or `AE_HOST_MODE=builder-jwt` with `AE_REQUIRE_CONFIRMED_ACCOUNT=false`, `/auth/passkeys`). A user with 2FA on and a passkey is easiest to build from a password account: register, sign in, confirm identity with the password, add a passkey (`creationOptions`, attest, `POST /passkeys/`), then `POST /manage/2fa {}` for `sharedKey` and `POST /manage/2fa {"enable":true,"twoFactorCode"}` with a TOTP computed from that key (RFC 6238, SHA-1, 30 s, 6 digits). Keep one recovery code from the enable body. Log out and empty the jar.
+
+- **Step 1.** `requestOptions` with the email, assert with `credentialId`, then `POST /account/passkeys/login?useCookies=true` `{credentialJson}` (`--out pk-login-1`). Status `401`, title `RequiresTwoFactor`, body has `twoFactorTicket`. No `.AspNetCore.Identity.Application` in the headers. `GET /identity/manage/info` is `401`. On `builder-jwt` the body also has `requiresTwoFactor: true` and no `AuthEndpoints.Jwt.RefreshToken` cookie is set.
+- **Bad bodies.** `{credentialJson, twoFactorTicket, twoFactorCode}` is `400`. `{twoFactorTicket}` alone is `400`.
+- **Wrong code.** `{twoFactorTicket, "twoFactorCode":"000000"}` is `401` `Invalid credentials.` and counts toward lockout.
+- **Step 2.** `{twoFactorTicket, twoFactorCode}` with a fresh TOTP is `200`. Headers set `.AspNetCore.Identity.Application` and `Identity.TwoFactorRememberMe` (the ticket carried `useCookies=true`, a persistent cookie). `GET /identity/manage/info` is `200`. On `builder-jwt`: `accessToken` and the refresh cookie; `GET /auth/verify` with that bearer is `204`.
+- **Remembered browser.** Same jar, new assertion, `login?useCookies=true` is `200` with no ticket step.
+- **Bearer + recovery code.** New jar, assertion with no query flag is `401` with a ticket. `{twoFactorTicket, twoFactorRecoveryCode}` is `200` with `accessToken`; `manage/info` with that bearer is `200`. Sending the same recovery code again is `401`.
+- **UV warning.** Launch with `AE_PASSKEY_USER_VERIFICATION=preferred` and `AE_PASSKEY_SKIP_TWO_FACTOR` unset. `host.log` has exactly one `warn: AuthEndpoints` line naming `UserVerificationRequirement is 'preferred'`. With both unset there is none.
+- **Traces.** `passkeys/login` has no error spans and no N+1 flag. Step 2 with a right code after a wrong one writes one `UPDATE AspNetUsers` (the access-failed reset). N+1 flags on `POST /passkeys/` and `POST /manage/2fa` come from Identity's store calls during setup, not from this feature.
+- **Gotcha (JWT setup).** Adding a passkey and creating the authenticator key each rotate the security stamp. A cookie caller's ReAuth is renewed, but a header `reauthToken` is not: confirm identity again before the next sensitive call, or it is `403`.
 
 Example attest body assembly (python):
 
