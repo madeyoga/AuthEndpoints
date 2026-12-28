@@ -10,39 +10,39 @@
       },
       "OpenIddict.Core": {
         "type": "Direct",
-        "requested": "[7.7.2, )",
-        "resolved": "7.7.2",
-        "contentHash": "VsPYuXWx1YtbKFyW/O2vV/egJtTXmAOUE7AJq+I/laT3WIroeiDqHT8jDnhjIhDjHcjfNupR/u5nhWD6t5ocqg==",
+        "requested": "[7.10.1, )",
+        "resolved": "7.10.1",
+        "contentHash": "HW/2ZrTz9zj5/WoD+8nuyWLu5kSG4Gd8SZHrcteyfllQ/3J1f3GF2t3g5DQYgdFhfyT19KPT6bDj8K8HZBRINg==",
         "dependencies": {
-          "OpenIddict.Abstractions": "7.7.2"
+          "OpenIddict.Abstractions": "7.10.1"
         }
       },
       "OpenIddict.Server.AspNetCore": {
         "type": "Direct",
-        "requested": "[7.7.2, )",
-        "resolved": "7.7.2",
-        "contentHash": "Nde/hqZbxCbhP8KE5laXbLzsgMFEClaAPL3hiGUezob6ixsq5ga84yQ4aPVrI35sD8Cd6BOh74DkqwvWwZRrfg==",
+        "requested": "[7.10.1, )",
+        "resolved": "7.10.1",
+        "contentHash": "9St6xX50vrXW1ru0GhU59XpPMHxyKr+YhXn2o61i7qqmbBxJVrqxBLZoAr6jhNWPD74DjI2q7WApzPmW300ZTw==",
         "dependencies": {
-          "OpenIddict.Server": "7.7.2"
+          "OpenIddict.Server": "7.10.1"
         }
       },
       "OpenIddict.Validation.AspNetCore": {
         "type": "Direct",
-        "requested": "[7.7.2, )",
-        "resolved": "7.7.2",
-        "contentHash": "amZ0SwrgqqUZUsQbGks3qKSlAMybv0YaqbT97hS2Ph3R/IcdTFTXe770LMR32MI6TxWKvEVWCMO+itqEIJCykw==",
+        "requested": "[7.10.1, )",
+        "resolved": "7.10.1",
+        "contentHash": "a7l7o0m2TN3yP2krqEgcb09Ab9igXDyst6qD+4vMLZ/jTfVQ0z+ExbSUCo6oTkfzD5lf6yEHYlQ5YZ/KxR/YuA==",
         "dependencies": {
-          "OpenIddict.Validation": "7.7.2"
+          "OpenIddict.Validation": "7.10.1"
         }
       },
       "OpenIddict.Validation.ServerIntegration": {
         "type": "Direct",
-        "requested": "[7.7.2, )",
-        "resolved": "7.7.2",
-        "contentHash": "2h1LlTkWScAFQoYaKBJ3sbAd3lM7o0gRux0XLg+8D//3Bqlla6p9VjM53DrdnyGWQ1wK3x8cmFcEqDTPePoGZw==",
+        "requested": "[7.10.1, )",
+        "resolved": "7.10.1",
+        "contentHash": "D0FXTyvyPRsA1KqY7cNWIldQQsZo12os2WyqjbzoC0y53H+ngD/++f7teOegI8RZTy3IaO28KVBPk5r3UtWhLg==",
         "dependencies": {
-          "OpenIddict.Server": "7.7.2",
-          "OpenIddict.Validation": "7.7.2"
+          "OpenIddict.Server": "7.10.1",
+          "OpenIddict.Validation": "7.10.1"
         }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {
@@ -60,31 +60,31 @@
       },
       "Microsoft.IdentityModel.Abstractions": {
         "type": "Transitive",
-        "resolved": "8.19.2",
-        "contentHash": "HJbo/lnSfNHUfphPRT910poQc4T2/9+8svFLvzuaYHGAOJ2Tu+oEDqpX0BVP3BJ4OuUM1kylEKyaiX2fCAK3Cw=="
+        "resolved": "8.23.0",
+        "contentHash": "JjiBkKj12OKvuWr+kB5sQwb7fmWW5bi03Mq/rd2Fu/7YwZ1RWQO9KhI9lBxki4o1VvY0wzqny8c7nwx1uuZzVg=="
       },
       "Microsoft.IdentityModel.JsonWebTokens": {
         "type": "Transitive",
-        "resolved": "8.19.2",
-        "contentHash": "ui3fuBT4fs8kdKfBthI4NzLYIBIneEVS8UrL1JVBzAn80UiKmngBBi0BEByE7n/9c+EElcfFlCMFFTqpkBSLNA==",
+        "resolved": "8.23.0",
+        "contentHash": "ePEm+mv5iswzckE3mygh52uFUeQpVlHa1B10nS4jpEyNV5tL1mLgRS9U5sMaRlhsPRsZ1DJP0+FhxSrOIfMGIg==",
         "dependencies": {
-          "Microsoft.IdentityModel.Tokens": "8.19.2"
+          "Microsoft.IdentityModel.Tokens": "8.23.0"
         }
       },
       "Microsoft.IdentityModel.Logging": {
         "type": "Transitive",
-        "resolved": "8.19.2",
-        "contentHash": "r5YLDIxGOnkVJHrqXv/iD1FM1CgGrQOdriXuvuWvTPmKbnGANhEysq9XKmN6IHjf2a+9bAGEpnoRBsAQlvJU5w==",
+        "resolved": "8.23.0",
+        "contentHash": "wSXXOoV4b4hhRcC492jyNBZkO0LWrcWtWP5Cl5ujrON3vTMlufXDT39gTZfBhFAZCV2XJtNU6DLHMDR6E9YpUg==",
         "dependencies": {
-          "Microsoft.IdentityModel.Abstractions": "8.19.2"
+          "Microsoft.IdentityModel.Abstractions": "8.23.0"
         }
       },
       "Microsoft.IdentityModel.Protocols": {
         "type": "Transitive",
-        "resolved": "8.19.2",
-        "contentHash": "sGxSsSrZXNmca6D+jHH2rVRyo2nNRd/g4H9CFbPmLLq0xgoH1U0orLWE5minfijw7+zq49tBs7txenbfAErRoQ==",
+        "resolved": "8.23.0",
+        "contentHash": "wQxyMdH/9Q25/kF7B56YgyqEaUBXJEQ5IY0TEKNH3oAPewNxVOl0ENuaKu0sazR0kw4owQDDSF+AvWcEFEvo2g==",
         "dependencies": {
-          "Microsoft.IdentityModel.Tokens": "8.19.2"
+          "Microsoft.IdentityModel.Tokens": "8.23.0"
         }
       },
       "Microsoft.IdentityModel.Protocols.OpenIdConnect": {
@@ -98,38 +98,38 @@
       },
       "Microsoft.IdentityModel.Tokens": {
         "type": "Transitive",
-        "resolved": "8.19.2",
-        "contentHash": "GtPC1S02uH1gOO4fQ+zRysIicKmEXaYFP8PIkdJYXqMyruYhopre4ozVHp0XiDSA0+GJvOZH9prxCPvgBMg4Ww==",
+        "resolved": "8.23.0",
+        "contentHash": "PUowLq8gqICt+oepHWmKBOJmnVmWoQ5dOVn2CgwFMBZZOAEMHgCQLWs8ONYdsjAyjhDHaFy+AAx0OMG/oV06Zw==",
         "dependencies": {
           "Microsoft.Bcl.Cryptography": "10.0.2",
-          "Microsoft.IdentityModel.Logging": "8.19.2"
+          "Microsoft.IdentityModel.Logging": "8.23.0"
         }
       },
       "OpenIddict.Abstractions": {
         "type": "Transitive",
-        "resolved": "7.7.2",
-        "contentHash": "rt5feUxOneeZ15jz2koGFVbLWA9gbDu4yPgr9nArFx6YpwP+iaNZHENTi44pTxCXo6wMBaeaApjn1ZMvCu3EEw==",
+        "resolved": "7.10.1",
+        "contentHash": "h5vLGAAuIt6J3z11zn+tv4/7zaUeYLa0IjqpKllf1uDwqcHfk8Qcg0qnxC2qtmaLHSZNUFXyQxAeP1nq7oTxYA==",
         "dependencies": {
-          "Microsoft.IdentityModel.Tokens": "8.19.2"
+          "Microsoft.IdentityModel.Tokens": "8.23.0"
         }
       },
       "OpenIddict.Server": {
         "type": "Transitive",
-        "resolved": "7.7.2",
-        "contentHash": "azPkMKSMTSlvIKwdesbSaHvTdaNWndqrw/e6P9lyP5/6QG5IhrTK3y2rHWQlv14EU9xG/YegLimP61zapq+ocg==",
+        "resolved": "7.10.1",
+        "contentHash": "ozjuxw4eAsLiK4pWRtsUZjlg2pzfLLUZViKA/a5qOZiSY60lnPXxSatn5OWGotCzPXaWycDo0DL2BrCgaBICvQ==",
         "dependencies": {
-          "Microsoft.IdentityModel.JsonWebTokens": "8.19.2",
-          "OpenIddict.Abstractions": "7.7.2"
+          "Microsoft.IdentityModel.JsonWebTokens": "8.23.0",
+          "OpenIddict.Abstractions": "7.10.1"
         }
       },
       "OpenIddict.Validation": {
         "type": "Transitive",
-        "resolved": "7.7.2",
-        "contentHash": "B5hHtkAZsayfci4uUFmaNF2onJ/WllYbbb94oZyhG/759VB6S6f04Humye7q8dRJa1VoEN7P3I/ep32aCofQLQ==",
+        "resolved": "7.10.1",
+        "contentHash": "6jPzrd+OQ4BG6btUNKWXSIrvYYvi4IWZK1aEEJSn7tv6E58x8gIgiNVBMDvHwoRcRa+a429dJoX7k2yamfq8yQ==",
         "dependencies": {
-          "Microsoft.IdentityModel.JsonWebTokens": "8.19.2",
-          "Microsoft.IdentityModel.Protocols": "8.19.2",
-          "OpenIddict.Abstractions": "7.7.2"
+          "Microsoft.IdentityModel.JsonWebTokens": "8.23.0",
+          "Microsoft.IdentityModel.Protocols": "8.23.0",
+          "OpenIddict.Abstractions": "7.10.1"
         }
       },
       "System.IdentityModel.Tokens.Jwt": {
