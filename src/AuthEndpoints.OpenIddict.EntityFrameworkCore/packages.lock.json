@@ -189,7 +189,7 @@
       "authendpoints.openiddict": {
         "type": "Project",
         "dependencies": {
-          "AuthEndpoints": "[5.1.0, )",
+          "AuthEndpoints": "[5.1.1, )",
           "OpenIddict.Core": "[7.10.1, )",
           "OpenIddict.Server.AspNetCore": "[7.10.1, )",
           "OpenIddict.Validation.AspNetCore": "[7.10.1, )",
