@@ -71,7 +71,7 @@ overrides:
   launch-editor@<=2.14.1: ^2.14.2
   'nanoid@3': 3.3.19
   'nitropack@<2.13.6': '^2.13.6'
-  node-forge: 1.4.4
+  node-forge: 1.5.0
   nuxt@<4.6.0: ^4.6.0
   nuxt@>=3.13.0 <4.6.2: ^4.6.2
   nuxt@>=4.0.0 <4.6.2: ^4.6.2
