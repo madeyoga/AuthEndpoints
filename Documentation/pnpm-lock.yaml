@@ -179,7 +179,7 @@ overrides:
   socket.io-parser: 4.2.7
   source-map-js@>=1.0.0 <1.2.2: ^1.2.2
   svgo: 4.1.0
-  tar@>=7 <8: ^8.0.0
+  tar@>=7 <8: ^8.1.6
   terser@>=5 <5.51.3: ^5.51.3
   semver@>=6 <6.3.2: ^6.3.2
   semver@>=7 <7.8.6: ^7.8.6
@@ -6244,8 +6244,8 @@ packages:
   tar-stream@3.2.0:
     resolution: {integrity: sha512-ojzvCvVaNp6aOTFmG7jaRD0meowIAuPc3cMMhSgKiVWws1GyHbGd/xvnyuRKcKlMpt3qvxx6r0hreCNITP9hIg==}
 
-  tar@8.0.4:
-    resolution: {integrity: sha512-efl2GHJOnqAV5jVrxbM8T3KrLyCAdcwtqF7tJOEJAe1S8rUJSkGrPu6nSZLJP6/KE7U2hDpMcktnKLx3iPwcZQ==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -7847,7 +7847,7 @@ snapshots:
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.6
-      tar: 8.0.4
+      tar: 8.2.3
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -14454,7 +14454,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.0.4: {}
+  tar@8.2.3: {}
 
   teex@1.0.1:
     dependencies:
