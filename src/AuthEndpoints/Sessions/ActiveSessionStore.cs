@@ -258,8 +258,11 @@ internal sealed class ActiveSessionStore<TContext> : IActiveSessionStore
     {
         _cache?.Sweep();
         var now = UtcNow;
+
+        // Keep a revoked session until it expires: its record is what refuses a cookie that maps to it, such as one
+        // adopted from before active sessions were turned on.
         return await Sessions
-            .Where(s => s.RevokedAt != null || s.ExpiresAt <= now)
+            .Where(s => s.ExpiresAt <= now)
             .ExecuteDeleteAsync();
     }
 
