@@ -41,6 +41,8 @@ const { header } = useAppConfig()
       <NuxtLink :to="header?.to || '/'">
         <AppLogo class="w-auto h-6 shrink-0" />
       </NuxtLink>
+
+      <AppVersionMenu />
     </template>
 
     <template #right>
@@ -56,7 +58,7 @@ const { header } = useAppConfig()
           v-for="(link, index) of header.links"
           :key="index"
           v-bind="{ color: 'neutral', variant: 'ghost', ...link }"
-          :class="link.label ? 'hidden md:inline-flex' : undefined"
+          :class="link.label ? 'hidden md:inline-flex' : 'hidden sm:inline-flex'"
         />
       </template>
     </template>

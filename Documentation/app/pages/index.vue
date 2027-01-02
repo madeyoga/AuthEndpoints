@@ -7,9 +7,11 @@ if (!page.value) {
 const { data: releases } = await useAsyncData('index-releases', () =>
   queryCollection('versions').order('date', 'DESC').select('tag').all()
 )
+// The highest version, not the newest date: a 4.x security release can come after the latest 5.x.
 const version = releases.value
-  ?.map(release => release.tag?.replace(/^v/, ''))
-  .find(tag => tag && /^\d+\.\d+\.\d+$/.test(tag))
+  ?.map(release => release.tag?.replace(/^v/, '') ?? '')
+  .filter(tag => /^\d+\.\d+\.\d+$/.test(tag))
+  .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0]
 
 const title = page.value.seo?.title || page.value.title
 const description = page.value.seo?.description || page.value.description

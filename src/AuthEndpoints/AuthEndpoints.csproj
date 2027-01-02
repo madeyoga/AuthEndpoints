@@ -7,14 +7,14 @@
     <!-- Per-method completers stay callable through 4.x. Internal adapters reference them on purpose. -->
     <GeneratePackageOnBuild>False</GeneratePackageOnBuild>
     <Description>Auth library that provides a set of minimal api endpoints to handle authentication actions</Description>
-    <Version>5.1.1</Version>
+    <Version>5.1.2</Version>
     <Authors>madeyoga</Authors>
     <Company>madeyoga</Company>
     <PackageProjectUrl>https://authendpoints.harten.id</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/madeyoga/AuthEndpoints</RepositoryUrl>
     <PackageTags>auth;endpoints;aspnetcore;jwt;passkey;webauthn;2fa;identity</PackageTags>
-    <PackageReleaseNotes>5.1.1: Hosts whose Identity store SchemaVersion is below IdentitySchemaVersions.Version3 no longer fail with HTTP 500 during step-up (ReAuth), password removal (DELETE /manage/password), or email-code credential checks; they treat the store as having zero passkeys. MapPasskeyEndpoints throws NotSupportedException at startup when IdentityOptions.Stores.SchemaVersion is below IdentitySchemaVersions.Version3. The LoggingAccountSecurityNotifier startup warning refers to account security events. JWT sign-in uses a shared NameIdentifier check and a clearer error when a custom IUserClaimsPrincipalFactory omits ClaimTypes.NameIdentifier. No database migration. See https://authendpoints.harten.id/changelog</PackageReleaseNotes>
+    <PackageReleaseNotes>5.1.2: The Microsoft package minimums are now 10.0.16, which fixes known denial-of-service issues in older 10.0.x packages. No code change and no database migration. See https://authendpoints.harten.id/changelog</PackageReleaseNotes>
     <AssemblyVersion></AssemblyVersion>
     <FileVersion></FileVersion>
     <PackageRequireLicenseAcceptance>False</PackageRequireLicenseAcceptance>
@@ -54,7 +54,9 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.2" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Not used directly. JwtBearer brings in 10.0.2, which has a known vulnerability (GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
 </Project>
