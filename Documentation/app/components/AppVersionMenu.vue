@@ -8,7 +8,6 @@ const items = computed(() => DOCS_VERSIONS.map((version) => {
   const current = version === CURRENT_DOCS_VERSION
   return {
     label: version.label,
-    description: version.description,
     active: current,
     current,
     ...(current ? {} : { to: docsVersionHref(version, route.path), external: true })
@@ -20,7 +19,7 @@ const items = computed(() => DOCS_VERSIONS.map((version) => {
   <UDropdownMenu
     :items="items"
     :content="{ align: 'start' }"
-    :ui="{ content: 'w-52' }"
+    :ui="{ content: 'w-28' }"
   >
     <UButton
       :label="CURRENT_DOCS_VERSION.label"
