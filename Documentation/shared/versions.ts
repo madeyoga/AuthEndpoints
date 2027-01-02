@@ -7,13 +7,12 @@ import { DOCS_BASE_PATH, toContentPath, withNavTrailingSlash } from './site'
  */
 export interface DocsVersion {
   label: string
-  description: string
   basePath: string
 }
 
 export const DOCS_VERSIONS: readonly DocsVersion[] = [
-  { label: 'v5.x', description: 'Current version', basePath: '' },
-  { label: 'v4.x', description: 'Security fixes only', basePath: '/v4' }
+  { label: 'v5.x', basePath: '' },
+  { label: 'v4.x', basePath: '/v4' }
 ]
 
 export const CURRENT_DOCS_VERSION = DOCS_VERSIONS.find(version => version.basePath === DOCS_BASE_PATH) ?? DOCS_VERSIONS[0]!
