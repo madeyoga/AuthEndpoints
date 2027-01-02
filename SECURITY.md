@@ -2,17 +2,16 @@
 
 ## Supported versions
 
-4.x is the current line and receives all fixes (features, bugs, and security).
+5.x is the current line and receives all fixes (features, bugs, and security). Fixes land in the latest 5.x release only, so stay on the newest 5.x.
 
-Fixes land in the latest 4.x patch only. Stay on the newest 4.x.
+4.x receives security fixes only, until December 7, 2027, 12 months after the 5.0 release. They land in the latest 4.x release only. To move to 5.x, see [Upgrade to 5.0](https://authendpoints.harten.id/upgrade/to-5).
 
-If 5.0 ships, 4.x continues to receive security fixes for 12 months after the 5.0 release.
-
-3.x and older are unsupported. Upgrade to 4.x.
+3.x and older are unsupported. Upgrade to 5.x.
 
 | Version | Supported |
 | --- | --- |
-| 4.x | Yes |
+| 5.x | Yes |
+| 4.x | Security fixes only, until December 7, 2027 |
 | < 4.0 | No |
 
 ## Reporting a vulnerability
