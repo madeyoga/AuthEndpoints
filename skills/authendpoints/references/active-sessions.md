@@ -6,7 +6,7 @@ Active sessions are off by default and support cookie and JWT sessions. Identity
 | --- | --- | --- |
 | `LastSeenUpdateInterval` | 5 minutes | Minimum time between `lastSeenAt` writes. Must not be negative. |
 | `RevalidationInterval` | 30 seconds | How long a cookie request trusts the last session check. `TimeSpan.Zero` checks every request. Must not be negative. |
-| `CleanupInterval` | 1 hour | How often expired and revoked records are deleted. Must be positive. |
+| `CleanupInterval` | 1 hour | How often expired records are deleted. A revoked record is kept until it expires. Must be positive. |
 
 | Method | Path | Auth | CSRF | ReAuth | Result |
 | --- | --- | --- | --- | --- | --- |

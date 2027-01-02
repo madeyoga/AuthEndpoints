@@ -8,14 +8,14 @@
     <NoWarn>$(NoWarn);CS0618</NoWarn>
     <GeneratePackageOnBuild>False</GeneratePackageOnBuild>
     <Description>Auth library that provides a set of minimal api endpoints to handle authentication actions</Description>
-    <Version>4.4.0</Version>
+    <Version>4.4.1</Version>
     <Authors>madeyoga</Authors>
     <Company>madeyoga</Company>
     <PackageProjectUrl>https://authendpoints.harten.id</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/madeyoga/AuthEndpoints</RepositoryUrl>
     <PackageTags>auth;endpoints;aspnetcore;jwt;passkey;webauthn;2fa;identity</PackageTags>
-    <PackageReleaseNotes>OAuthServerConstants.AccessTokenScheme is the OpenIddict access-token validation scheme. ValidationScheme is obsolete and keeps the same value. AuthEndpointsConstants.AnyCallerScheme is the any-caller scheme. AnyCallerAuthenticationBuilderExtensions.SchemeName is obsolete and keeps the same value. IAccountSecurityEmailSender.SendPasswordRemovedAsync does nothing by default, so existing senders still compile, and DELETE /manage/password sends it when the account has an email. /manage/info and POST /manage/password no longer throw for an account without an email. A password change through POST /manage/info keeps the acting cookie session and its ReAuth proof. Passkey confirm-identity options are mapped when passkey sign-in or management is registered. Route maps include a route only when that capability is enabled. AddPasskeyRegisterOptionsEndpoints registers the passkey register-options user-id factory.</PackageReleaseNotes>
+    <PackageReleaseNotes>Security fixes for 4.x. An email-code sign-up is bound to the address the code was sent to. Confirming an email change fails when another account already has that email or user name. POST /confirmIdentity refuses a locked-out account, and wrong authenticator and recovery codes count toward lockout. Revoking an active session adopted from an older cookie also refuses that cookie. No host change and no database migration.</PackageReleaseNotes>
     <AssemblyVersion></AssemblyVersion>
     <FileVersion></FileVersion>
     <PackageRequireLicenseAcceptance>False</PackageRequireLicenseAcceptance>
