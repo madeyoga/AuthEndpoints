@@ -10,7 +10,7 @@ metadata:
 
 Use this skill when the app consumes the NuGet package.
 
-Use the symbols, routes, and option names on this page and in `references/`. Do not decompile the assembly or guess names from other auth libraries. For anything not covered here, follow the pages at https://authendpoints.harten.id.
+Use the symbols, routes, and option names on this page and in `references/`. Do not decompile the assembly or guess names from other auth libraries. For anything not covered here, follow the pages at https://authendpoints.harten.id/v4/.
 
 This skill ships inside the `AuthEndpoints` package, so the copy under `~/.nuget/packages/authendpoints/<version>/skills/authendpoints/` matches the API of that version. A copy taken from the repository with `npx skills add` follows the main branch and can describe a newer release than the one the app restores. When the two differ, prefer the copy in the NuGet cache.
 
@@ -64,7 +64,7 @@ app.MapPasswordAuth<AppUser>();
 
 `MapPasswordAuth<AppUser>` maps the routes under `PasswordAuthOptions.Path`. Cookie login is `POST /auth/login` and returns an empty `200` plus `Set-Cookie: .AspNetCore.Identity.Application`. A host that also calls `AddAuthEndpoints` fails startup validation.
 
-Tutorial: [Quick start](https://authendpoints.harten.id/getting-started/quick-start). The building-block list is on [Password auth](https://authendpoints.harten.id/modules/password-auth).
+Tutorial: [Quick start](https://authendpoints.harten.id/v4/getting-started/quick-start). The building-block list is on [Password auth](https://authendpoints.harten.id/v4/modules/password-auth).
 
 ## Set password facade options
 
@@ -93,7 +93,7 @@ builder.Services.Configure<AuthEndpointsReAuthOptions>(o =>
 });
 ```
 
-Full tables: [Configuration options](https://authendpoints.harten.id/modules/configuration).
+Full tables: [Configuration options](https://authendpoints.harten.id/v4/modules/configuration).
 
 ## Read the reference for the task
 
@@ -123,4 +123,4 @@ To make this app an OAuth 2.0 authorization server for other apps, CLIs, or MCP 
 - Set `Passkeys.ServerDomain` when passkeys stay on. On the 3.x facade, set `Passkeys.Enabled` to false to turn them off. On the password facade, omit `ServerDomain`.
 - For JWT, call `UseRefreshToken()` and set a real issuer, audience, and signing key.
 
-Page: [Prepare for production](https://authendpoints.harten.id/concepts/production).
+Page: [Prepare for production](https://authendpoints.harten.id/v4/concepts/production).

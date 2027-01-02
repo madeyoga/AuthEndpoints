@@ -41,4 +41,4 @@ Unlink requires a signed-in user on a registered AuthEndpoints scheme (`Identity
 
 `GET /providers` needs no sign-in. It returns `[{ "scheme", "displayName" }]` for each registered provider, in registration order. `displayName` falls back to the scheme. `MapExternalAccountEndpoints` works with zero providers: `/providers` and `/logins` return `[]`, and no link routes are mapped.
 
-Module: [External OAuth](https://authendpoints.harten.id/modules/external-oauth).
+Module: [External OAuth](https://authendpoints.harten.id/v4/modules/external-oauth).

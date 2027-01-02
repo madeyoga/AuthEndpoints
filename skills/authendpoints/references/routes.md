@@ -39,4 +39,4 @@ When `Passkeys.ServerDomain` is set, the same prefix also maps the passkey route
 
 `AccountAbuse` is 10 requests per minute per IP. `ConfirmIdentity` is 20 requests per minute per IP. A rejected request is `429`.
 
-Every route: [Endpoint reference](https://authendpoints.harten.id/modules/endpoints).
+Every route: [Endpoint reference](https://authendpoints.harten.id/v4/modules/endpoints).

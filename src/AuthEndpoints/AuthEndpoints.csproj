@@ -11,7 +11,7 @@
     <Version>4.4.1</Version>
     <Authors>madeyoga</Authors>
     <Company>madeyoga</Company>
-    <PackageProjectUrl>https://authendpoints.harten.id</PackageProjectUrl>
+    <PackageProjectUrl>https://authendpoints.harten.id/v4/</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/madeyoga/AuthEndpoints</RepositoryUrl>
     <PackageTags>auth;endpoints;aspnetcore;jwt;passkey;webauthn;2fa;identity</PackageTags>

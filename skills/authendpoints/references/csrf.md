@@ -18,4 +18,4 @@ Anonymous passkey ceremonies (`POST /passkeys/requestOptions`, `POST /passkeys/r
 
 `MapBearerAuthEndpoints` maps no `csrfToken` route.
 
-Rules: [Antiforgery (CSRF) rules](https://authendpoints.harten.id/modules/csrf).
+Rules: [Antiforgery (CSRF) rules](https://authendpoints.harten.id/v4/modules/csrf).

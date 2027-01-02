@@ -25,4 +25,4 @@ Every refresh rotates. Reuse of an old token revokes the family. A second refres
 
 In Production, set `Issuer` and `Audience` to values other than the defaults `Jwt` and `JwtAudience`. A symmetric key is at least 32 UTF-8 bytes. `Algorithm` `Rsa` reads `SigningOptions.RsaKey`. `Ecdsa` reads `EcdsaKey`. `X509` reads `Certificate`.
 
-Module: [JWT](https://authendpoints.harten.id/modules/jwt).
+Module: [JWT](https://authendpoints.harten.id/v4/modules/jwt).

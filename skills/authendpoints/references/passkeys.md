@@ -26,4 +26,4 @@ Rename trims the name and rejects more than 200 characters. Delete returns valid
 
 An extra `MapCookieAuthEndpoints` on this facade throws `Call AddPasswordEndpoints before MapCookieAuthEndpoints.` An extra `MapIdentityManagementApi` throws `Call AddPasswordEndpoints before MapPasswordEndpoints.`
 
-Module: [Passkeys](https://authendpoints.harten.id/modules/passkeys).
+Module: [Passkeys](https://authendpoints.harten.id/v4/modules/passkeys).

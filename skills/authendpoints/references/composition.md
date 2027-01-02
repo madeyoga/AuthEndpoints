@@ -29,4 +29,4 @@ app.UseAntiforgery();
 
 `MapPasswordEndpoints()` with no arguments finishes `POST /login` through the cookie completer unless `SignInCompletionOptions.Default` names one. An explicit `PasswordLoginMode` uses `PasswordSignInAsync` and overrides that default. `MapCookieAuthEndpoints` and `MapBearerAuthEndpoints` stay on those 3.4.1 handlers.
 
-Copy-paste hosts: [Build a custom auth stack](https://authendpoints.harten.id/composables). Pairs and routes: [Composition table](https://authendpoints.harten.id/modules/composition). Completers: [Security model](https://authendpoints.harten.id/concepts/security-model).
+Copy-paste hosts: [Build a custom auth stack](https://authendpoints.harten.id/v4/composables). Pairs and routes: [Composition table](https://authendpoints.harten.id/v4/modules/composition). Completers: [Security model](https://authendpoints.harten.id/v4/concepts/security-model).

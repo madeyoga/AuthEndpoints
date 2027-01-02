@@ -16,4 +16,4 @@ Active sessions are off by default and support cookie and JWT sessions. Identity
 
 CSRF applies to cookie callers. A revoked cookie gets `401` on its next request. A revoked JWT session loses its refresh tokens. Issued access tokens stay valid until they expire.
 
-Guide: [List and revoke signed-in sessions](https://authendpoints.harten.id/guides/active-sessions).
+Guide: [List and revoke signed-in sessions](https://authendpoints.harten.id/v4/guides/active-sessions).

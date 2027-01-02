@@ -53,4 +53,4 @@ Passkey register and login on this facade use the registered `IPasskeySignInComp
 
 `MapAuthEndpoints` always maps `POST {IdentityPath}/confirmIdentity/passkeyOptions`, including when passkeys are disabled.
 
-Page: [3.x facade, kept for compatibility](https://authendpoints.harten.id/getting-started/compatibility-facade).
+Page: [3.x facade, kept for compatibility](https://authendpoints.harten.id/v4/getting-started/compatibility-facade).

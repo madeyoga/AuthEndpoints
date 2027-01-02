@@ -6,4 +6,4 @@ Success returns `reauthToken`. Cookie sign-in also sets the `AuthEndpoints.ReAut
 
 Pair `.RequireReauth()` with an authorization requirement that signs the user in. `ReAuthPolicy` adds no authentication schemes. A signed-in caller without step-up gets `403`.
 
-Module: [ReAuth](https://authendpoints.harten.id/modules/reauth).
+Module: [ReAuth](https://authendpoints.harten.id/v4/modules/reauth).
