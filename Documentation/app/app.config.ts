@@ -60,7 +60,7 @@ export default defineAppConfig({
     title: 'Table of Contents',
     bottom: {
       title: 'Community',
-      edit: 'https://github.com/madeyoga/AuthEndpoints/edit/master/Documentation/content',
+      edit: 'https://github.com/madeyoga/AuthEndpoints/edit/release/4.4/Documentation/content',
       links: [{
         icon: 'i-lucide-star',
         label: 'Star on GitHub',

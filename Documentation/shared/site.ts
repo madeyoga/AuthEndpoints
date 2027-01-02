@@ -1,6 +1,6 @@
-/** Public origin for the library docs (GitHub Pages custom domain, served at the root). */
+/** Public origin for the library docs (GitHub Pages custom domain). The 4.x docs are served under /v4. */
 export const DOCS_ORIGIN = 'https://authendpoints.harten.id'
-export const DOCS_BASE_PATH: string = ''
+export const DOCS_BASE_PATH: string = '/v4'
 export const DOCS_SITE_URL = `${DOCS_ORIGIN}${DOCS_BASE_PATH}`
 
 export const SITE_NAME = 'AuthEndpoints'

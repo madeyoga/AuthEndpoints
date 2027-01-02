@@ -95,7 +95,7 @@ function tokenClass(kind: TokenKind, hot: boolean): string | undefined {
           class="text-primary select-none"
           aria-hidden="true"
         >$</span>
-        <span class="whitespace-pre">dotnet add package AuthEndpoints</span>
+        <span class="whitespace-pre">dotnet add package AuthEndpoints --version "4.*"</span>
       </p>
 
       <div class="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(16rem,1fr)]">

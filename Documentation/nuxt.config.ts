@@ -1,7 +1,7 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import rehypeOwnPropertyLinks from './rehype/own-property-links'
 import { assertMetaDescriptions } from './shared/assert-meta-descriptions'
-import { isOwnPropertyHref } from './shared/site'
+import { DOCS_BASE_PATH, DOCS_SITE_URL, isOwnPropertyHref } from './shared/site'
 import { DOCS_REDIRECTS } from './shared/redirects'
 
 export default defineNuxtConfig({
@@ -20,7 +20,7 @@ export default defineNuxtConfig({
   },
 
   app: {
-    baseURL: process.env.NUXT_APP_BASE_URL || '/'
+    baseURL: process.env.NUXT_APP_BASE_URL || `${DOCS_BASE_PATH}/`
   },
 
   css: ['~/assets/css/main.css'],
@@ -135,7 +135,7 @@ export default defineNuxtConfig({
   },
 
   llms: {
-    domain: 'https://authendpoints.harten.id',
+    domain: DOCS_SITE_URL,
     title: 'AuthEndpoints',
     description: 'Sign-up and sign-in endpoints for ASP.NET Core Identity: passwords, passkeys, emailed codes, GitHub and Google, two-factor codes, cookies, and tokens.',
     full: {

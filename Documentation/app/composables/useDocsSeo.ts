@@ -116,6 +116,8 @@ export function useDocsSiteHead() {
   })
 
   useSeoMeta({
+    // The 5.x pages are the ones to find in search.
+    robots: 'noindex, follow',
     ogSiteName: seo?.siteName || SITE_NAME,
     ogUrl: canonical,
     twitterCard: 'summary_large_image'
