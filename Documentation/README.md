@@ -6,6 +6,10 @@ Nuxt Content site for the [AuthEndpoints](https://github.com/madeyoga/AuthEndpoi
 
 Content lives under [`content/`](content/). The site is built with [Nuxt](https://nuxt.com), [Nuxt UI](https://ui.nuxt.com), and [Nuxt Content](https://content.nuxt.com). GitHub Actions deploys from `main` via [`.github/workflows/docs.yml`](../.github/workflows/docs.yml).
 
+### Docs versions
+
+The site at the root covers 5.x and is built from `main`. The 4.x docs are at [`/v4/`](https://authendpoints.harten.id/v4/) and are built from `release/4.4` in the same deployment. The version menu in the header switches between them, and [`shared/versions.ts`](shared/versions.ts) picks the matching page. To publish a 4.x docs change, push it to `release/4.4`, then run the Docs workflow on `main`.
+
 When cutting a NuGet release, add a note under [`content/versions/<tag>.md`](content/versions/) so it appears on the [Changelog](https://madeyoga.github.io/AuthEndpoints/changelog) page.
 
 ### Package versions
