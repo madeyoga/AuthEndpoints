@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { data: versions } = await useAsyncData('changelog-versions', () =>
-  queryCollection('versions').order('date', 'DESC').all()
+  // On the same date, the higher version comes first.
+  queryCollection('versions').order('date', 'DESC').order('stem', 'DESC').all()
 )
 
 const title = 'Changelog'
